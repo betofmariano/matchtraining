@@ -1,0 +1,591 @@
+import Feather from '@expo/vector-icons/Feather';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { CabecalhoUsuario } from '@/components/cabecalho-usuario';
+import { ListaHorizontal } from '@/components/lista-horizontal';
+
+import { Dropdown } from '@/components/dropdown';
+import { EditarTurmaModal, ExcluirRegistroModal } from '@/components/relatorio-modais';
+import { colors, fonts, radius } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth-context';
+import { getSafeMessage } from '@/services/api';
+import {
+  alterarAluno,
+  excluirAluno,
+  fetchAlunos,
+  fetchEsportes,
+  fetchEvento,
+  fetchTurmas,
+} from '@/services/matricula-service';
+import type { Aluno, Esporte, Evento, Turma } from '@/types/matricula';
+import { normalizar } from '@/utils/relatorio-data';
+
+function Cabeca({ desktop }: { desktop: boolean }) {
+  return (
+    <View style={styles.cabeca}>
+      <Text style={[styles.cabecaTexto, desktop ? styles.dNome : styles.colNome]}>Nome</Text>
+      <Text style={[styles.cabecaTexto, desktop ? styles.dEsporte : styles.colEsporte]}>Modalidade</Text>
+      <Text style={[styles.cabecaTexto, desktop ? styles.dTurma : styles.colTurma]}>Turma</Text>
+      <Text style={[styles.cabecaTexto, desktop ? styles.dTelefone : styles.colTelefone]}>Telefone</Text>
+      <Text style={[styles.cabecaTexto, desktop ? styles.dAcoes : styles.colAcoes]}>Ações</Text>
+    </View>
+  );
+}
+
+function Linha({
+  item,
+  desktop,
+  onEditar,
+  onExcluir,
+}: {
+  item: Aluno;
+  desktop: boolean;
+  onEditar: (item: Aluno) => void;
+  onExcluir: (item: Aluno) => void;
+}) {
+  return (
+    <View style={styles.linha}>
+      <Text style={[styles.celula, desktop ? styles.dNome : styles.colNome]} numberOfLines={1}>
+        {item.nome}
+      </Text>
+      <Text style={[styles.celula, desktop ? styles.dEsporte : styles.colEsporte]} numberOfLines={1}>
+        {item.esporte}
+      </Text>
+      <Text style={[styles.celula, desktop ? styles.dTurma : styles.colTurma]} numberOfLines={2}>
+        {item.turma}
+      </Text>
+      <Text style={[styles.celula, desktop ? styles.dTelefone : styles.colTelefone]} numberOfLines={1}>
+        {item.telefone}
+      </Text>
+      <View style={[styles.acoes, desktop ? styles.dAcoes : styles.colAcoes]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Editar ${item.nome}`}
+          style={({ hovered }) => [styles.acao, hovered && styles.acaoHover]}
+          onPress={() => onEditar(item)}
+        >
+          <Text style={[styles.acaoTexto, styles.acaoEditar]}>✎</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Excluir ${item.nome}`}
+          style={({ hovered }) => [styles.acao, hovered && styles.acaoPerigo]}
+          onPress={() => onExcluir(item)}
+        >
+          <Feather name="trash-2" size={15} color={colors.danger} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+export default function ListaAlunosScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ eventosId: string }>();
+  const eventosId = Number(Array.isArray(params.eventosId) ? params.eventosId[0] : params.eventosId);
+  const { user, ready } = useAuth();
+  const [evento, setEvento] = useState<Evento | null>(null);
+  const [lista, setLista] = useState<Aluno[]>([]);
+  const [esportes, setEsportes] = useState<Esporte[]>([]);
+  const [turmas, setTurmas] = useState<Turma[]>([]);
+  const [esporteId, setEsporteId] = useState('');
+  const [turmaId, setTurmaId] = useState('');
+  const [busca, setBusca] = useState('');
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
+  const [editando, setEditando] = useState<Aluno | null>(null);
+  const [excluindo, setExcluindo] = useState<Aluno | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    if (ready && !user) {
+      router.replace('/login');
+    }
+  }, [ready, router, user]);
+
+  const carregar = useCallback(async () => {
+    if (!Number.isFinite(eventosId) || eventosId <= 0) {
+      setErro('Evento inválido.');
+      setCarregando(false);
+      return;
+    }
+
+    setCarregando(true);
+    setErro(null);
+
+    try {
+      const [eventoCarregado, alunos, modalidades, turmasEvento] = await Promise.all([
+        fetchEvento(eventosId),
+        fetchAlunos(eventosId),
+        fetchEsportes(eventosId),
+        fetchTurmas(eventosId),
+      ]);
+      setEvento(eventoCarregado);
+      setLista(alunos);
+      setEsportes(modalidades);
+      setTurmas(turmasEvento);
+    } catch (caught) {
+      setErro(getSafeMessage(caught));
+    } finally {
+      setCarregando(false);
+    }
+  }, [eventosId]);
+
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  const turmasDoFiltro = useMemo(() => {
+    const escolhidas = esporteId ? turmas.filter((item) => item.esportes_id === Number(esporteId)) : turmas;
+    return [...escolhidas].sort((a, b) => a.turma.localeCompare(b.turma, 'pt-BR'));
+  }, [esporteId, turmas]);
+
+  const visiveis = useMemo(() => {
+    const termo = normalizar(busca.trim());
+    const esporteNumero = esporteId ? Number(esporteId) : 0;
+    const turmaNumero = turmaId ? Number(turmaId) : 0;
+
+    return lista.filter((item) => {
+      if (esporteNumero && item.esportes_id !== esporteNumero) {
+        return false;
+      }
+
+      if (turmaNumero && item.turmas_id !== turmaNumero) {
+        return false;
+      }
+
+      if (!termo) {
+        return true;
+      }
+
+      return normalizar(item.nome).includes(termo);
+    });
+  }, [busca, esporteId, lista, turmaId]);
+
+  function escolherEsporte(valor: string) {
+    setEsporteId(valor);
+    if (!valor) {
+      return;
+    }
+
+    const turmaAtual = turmas.find((item) => item.id === Number(turmaId));
+    if (turmaAtual && turmaAtual.esportes_id !== Number(valor)) {
+      setTurmaId('');
+    }
+  }
+
+  async function salvarEdicao(esporte: Esporte, turma: Turma) {
+    if (!editando || salvando) {
+      return;
+    }
+
+    if (esporte.id === editando.esportes_id && turma.id === editando.turmas_id) {
+      setEditando(null);
+      return;
+    }
+
+    setSalvando(true);
+    setErro(null);
+
+    try {
+      await alterarAluno({ item: editando, esporte, turma });
+      setLista((atual) =>
+        atual.map((item) =>
+          item.id === editando.id
+            ? {
+                ...item,
+                esportes_id: esporte.id,
+                turmas_id: turma.id,
+                esporte: esporte.esporte,
+                turma: turma.turma,
+              }
+            : item,
+        ),
+      );
+      setEditando(null);
+    } catch (caught) {
+      setErro(getSafeMessage(caught));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function confirmarExclusao() {
+    if (!excluindo || salvando) {
+      return;
+    }
+
+    setSalvando(true);
+    setErro(null);
+
+    try {
+      await excluirAluno(excluindo.id);
+      setLista((atual) => atual.filter((item) => item.id !== excluindo.id));
+      setExcluindo(null);
+    } catch (caught) {
+      setErro(getSafeMessage(caught));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="link" accessibilityLabel="Ir para a página inicial" onPress={() => router.push('/')}>
+          {evento?.logoUrl ? (
+            <Image source={{ uri: evento.logoUrl }} style={styles.logo} resizeMode="contain" />
+          ) : (
+            <View style={styles.logo} />
+          )}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/gestao/[eventosId]', params: { eventosId: String(eventosId) } })}
+        >
+          <Text style={styles.voltar}>Gestão</Text>
+        </Pressable>
+        <CabecalhoUsuario
+          onVoltar={() => router.push({ pathname: '/gestao/[eventosId]', params: { eventosId: String(eventosId) } })}
+        />
+      </View>
+
+      <View style={styles.page}>
+        <View style={styles.card}>
+          <View style={styles.topo}>
+            <Text style={styles.titulo}>Lista de Alunos</Text>
+            <Text style={styles.total}>Total : {visiveis.length}</Text>
+          </View>
+
+          <View style={styles.filtros}>
+            <View style={styles.filtro}>
+              <Dropdown
+                value={esporteId}
+                placeholder="Selecione a Modalidade"
+                options={esportes.map((item) => ({ value: String(item.id), label: item.esporte }))}
+                onChange={escolherEsporte}
+              />
+            </View>
+            <View style={styles.filtro}>
+              <Dropdown
+                value={turmaId}
+                placeholder="Selecione a turma..."
+                options={turmasDoFiltro.map((item) => ({ value: String(item.id), label: item.turma }))}
+                onChange={setTurmaId}
+              />
+            </View>
+          </View>
+
+          <View style={styles.buscaLinha}>
+            <TextInput
+              value={busca}
+              onChangeText={setBusca}
+              placeholder="Procurar por nome..."
+              placeholderTextColor={colors.placeholder}
+              style={styles.busca}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+
+          {carregando ? <ActivityIndicator color={colors.primary} /> : null}
+          {erro && !editando && !excluindo ? <Text style={styles.erro}>{erro}</Text> : null}
+
+          <ListaHorizontal>
+            <View style={[styles.tabela, styles.tabelaCheia]}>
+              <FlatList
+                data={carregando ? [] : visiveis}
+                keyExtractor={(item) => String(item.id)}
+                ListHeaderComponent={<Cabeca desktop />}
+                stickyHeaderIndices={[0]}
+                renderItem={({ item }) => (
+                  <Linha item={item} desktop onEditar={setEditando} onExcluir={setExcluindo} />
+                )}
+                style={styles.lista}
+                initialNumToRender={24}
+                maxToRenderPerBatch={40}
+                windowSize={9}
+                keyboardShouldPersistTaps="handled"
+                ListEmptyComponent={carregando ? null : <Text style={styles.vazio}>Nenhum aluno encontrado.</Text>}
+              />
+            </View>
+          </ListaHorizontal>
+        </View>
+      </View>
+
+      <EditarTurmaModal
+        registro={editando}
+        titulo={editando?.nome ?? ''}
+        esportes={esportes}
+        turmas={turmas}
+        erro={editando ? erro : null}
+        salvando={salvando}
+        onClose={() => setEditando(null)}
+        onSave={(esporte, turma) => void salvarEdicao(esporte, turma)}
+      />
+      <ExcluirRegistroModal
+        aberto={excluindo != null}
+        mensagem={`Excluir ${excluindo?.nome ?? ''} da lista de alunos?`}
+        erro={excluindo ? erro : null}
+        salvando={salvando}
+        onClose={() => setExcluindo(null)}
+        onConfirm={() => void confirmarExclusao()}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.page,
+  },
+  header: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 2,
+    borderBottomColor: '#E89520',
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  logo: {
+    width: 44,
+    height: 44,
+  },
+  voltar: {
+    color: colors.primary,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  page: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 24,
+  },
+  card: {
+    flex: 1,
+    width: '100%',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    padding: 20,
+    gap: 14,
+  },
+  topo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  titulo: {
+    flexShrink: 0,
+    fontFamily: fonts.sans,
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  total: {
+    fontFamily: fonts.sans,
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  filtros: {
+    flexDirection: 'row',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  filtro: {
+    flexGrow: 1,
+    flexBasis: 280,
+  },
+  buscaLinha: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    flexWrap: 'wrap',
+  },
+  busca: {
+    fontFamily: fonts.sans,
+    width: '100%',
+    maxWidth: 280,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: colors.text,
+    textAlign: 'center',
+  },
+  tabelaScroll: {
+    flex: 1,
+    alignSelf: 'stretch',
+  },
+  tabelaConteudo: {
+    flexGrow: 1,
+  },
+  tabela: {
+    flex: 1,
+    width: '100%',
+    minWidth: 0,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+  },
+  tabelaCheia: {
+    width: '100%',
+  },
+  dNome: {
+    flexGrow: 1.6,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    paddingRight: 8,
+  },
+  dEsporte: {
+    flexGrow: 1.2,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    paddingRight: 8,
+    textAlign: 'left',
+  },
+  dTurma: {
+    flexGrow: 2,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    paddingRight: 8,
+    textAlign: 'left',
+  },
+  dTelefone: {
+    flexGrow: 0.8,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    textAlign: 'center',
+  },
+  dAcoes: {
+    width: 72,
+    flexShrink: 0,
+    textAlign: 'center',
+  },
+  cabeca: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+  },
+  cabecaTexto: {
+    fontFamily: fonts.sans,
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  lista: {
+    flex: 1,
+  },
+  linha: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E8C56B',
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    backgroundColor: colors.surface,
+    minHeight: 40,
+  },
+  celula: {
+    fontFamily: fonts.sans,
+    color: colors.text,
+    fontSize: 14,
+  },
+  colNome: {
+    width: 260,
+    paddingRight: 8,
+  },
+  colEsporte: {
+    width: 170,
+    paddingRight: 8,
+    textAlign: 'left',
+  },
+  colTurma: {
+    width: 340,
+    paddingRight: 8,
+    textAlign: 'left',
+  },
+  colTelefone: {
+    width: 170,
+    textAlign: 'center',
+  },
+  colAcoes: {
+    width: 88,
+    textAlign: 'center',
+  },
+  acoes: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  acao: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
+  acaoHover: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
+  },
+  acaoPerigo: {
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
+  },
+  acaoTexto: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  acaoEditar: {
+    color: colors.primary,
+  },
+  vazio: {
+    fontFamily: fonts.sans,
+    color: colors.textMuted,
+    textAlign: 'center',
+    padding: 16,
+  },
+  erro: {
+    color: colors.dangerText,
+    textAlign: 'center',
+  },
+});

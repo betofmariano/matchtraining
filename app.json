@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "MatchTraining",
+    "slug": "matchtraining",
+    "version": "1.0.3",
+    "orientation": "default",
+    "scheme": "matchtraining",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "baseUrl": "/"
+    }
+  }
+}

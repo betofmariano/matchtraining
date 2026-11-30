@@ -1,0 +1,25 @@
+{
+  "name": "MatchTraining",
+  "short_name": "MatchTraining",
+  "description": "Matrícula, turmas e presença do clube.",
+  "start_url": "https://www.matchtraining.com.br/",
+  "scope": "https://www.matchtraining.com.br/",
+  "display": "standalone",
+  "background_color": "#EFF6FA",
+  "theme_color": "#1D4ED8",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
