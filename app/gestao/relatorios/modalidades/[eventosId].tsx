@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { CabecalhoUsuario } from '@/components/cabecalho-usuario';
@@ -26,6 +27,7 @@ import {
   excluirModalidadeDaInscricao,
   fetchEsportes,
   fetchEvento,
+  fetchInscritos,
   fetchInscritosModalidades,
   fetchTurmas,
   enviarConfirmacaoInscricao,
@@ -44,6 +46,20 @@ function normalizar(valor: string) {
 }
 
 type ColunaOrdem = 'inscrito' | 'titular' | 'data';
+
+const LARGURA_MINIMA = 1200;
+const FLEX_INSCRITO = 1.2;
+const FLEX_TITULAR = 1.2;
+const FLEX_MODALIDADE = 0.9;
+const FLEX_TURMA = 1.6;
+const FLEX_TOTAL = FLEX_INSCRITO + FLEX_TITULAR + FLEX_MODALIDADE + FLEX_TURMA;
+const LARGURA_FIXA = 16 + 148 + 148 + 64;
+
+function larguraColunasOcultas(larguraTabela: number, ocultarModalidade: boolean) {
+  const flexOculto = FLEX_TURMA + (ocultarModalidade ? FLEX_MODALIDADE : 0);
+  const flexEspaco = Math.max(0, larguraTabela - LARGURA_FIXA);
+  return Math.round((flexEspaco * flexOculto) / FLEX_TOTAL);
+}
 
 function alternarOrdem(atual: { coluna: ColunaOrdem; direcao: 'asc' | 'desc' }, coluna: ColunaOrdem) {
   if (atual.coluna === coluna) {
@@ -92,12 +108,18 @@ function Linha({
   onExcluir,
   onGerar,
   onNotificar,
+  onConsultar,
+  ocultarModalidade,
+  ocultarTurma,
 }: {
   item: InscricaoModalidade;
   onEditar: (item: InscricaoModalidade) => void;
   onExcluir: (item: InscricaoModalidade) => void;
   onGerar: (item: InscricaoModalidade) => void;
   onNotificar: (item: InscricaoModalidade) => void;
+  onConsultar: (item: InscricaoModalidade) => void;
+  ocultarModalidade: boolean;
+  ocultarTurma: boolean;
 }) {
   return (
     <View style={styles.linha}>
@@ -111,15 +133,26 @@ function Linha({
           {item.matriculado}
         </Text>
       </Pressable>
-      <Text style={[styles.celula, styles.colTitular]} numberOfLines={1}>
-        {item.titular}
-      </Text>
-      <Text style={[styles.celula, styles.colEsporte]} numberOfLines={1}>
-        {item.esporte}
-      </Text>
-      <Text style={[styles.celula, styles.colTurma]} numberOfLines={2}>
-        {item.turma}
-      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Consultar ${item.titular}`}
+        style={styles.colTitular}
+        onPress={() => onConsultar(item)}
+      >
+        <Text style={[styles.celula, styles.nomeLink]} numberOfLines={1}>
+          {item.titular}
+        </Text>
+      </Pressable>
+      {ocultarModalidade ? null : (
+        <Text style={[styles.celula, styles.colEsporte]} numberOfLines={1}>
+          {item.esporte}
+        </Text>
+      )}
+      {ocultarTurma ? null : (
+        <Text style={[styles.celula, styles.colTurma]} numberOfLines={2}>
+          {item.turma}
+        </Text>
+      )}
       <Text style={[styles.celula, styles.colData, styles.centro]} numberOfLines={1}>
         {formatarMatriculaEm(item.created_at)}
       </Text>
@@ -140,7 +173,7 @@ function Linha({
               style={({ hovered }) => [styles.acao, hovered && styles.acaoPerigo]}
               onPress={() => onExcluir(item)}
             >
-              <Feather name="trash-2" size={15} color={colors.danger} />
+              <Feather name="trash-2" size={22} color={colors.danger} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -167,6 +200,7 @@ export default function InscritosModalidadesScreen() {
   const params = useLocalSearchParams<{ eventosId: string }>();
   const eventosId = Number(Array.isArray(params.eventosId) ? params.eventosId[0] : params.eventosId);
   const { user, ready } = useAuth();
+  const { width } = useWindowDimensions();
   const [evento, setEvento] = useState<Evento | null>(null);
   const [lista, setLista] = useState<InscricaoModalidade[]>([]);
   const [esportes, setEsportes] = useState<Esporte[]>([]);
@@ -177,8 +211,8 @@ export default function InscritosModalidadesScreen() {
   const [somenteNaoGerados, setSomenteNaoGerados] = useState(false);
   const [somenteSemAviso, setSomenteSemAviso] = useState(false);
   const [ordenacao, setOrdenacao] = useState<{ coluna: ColunaOrdem; direcao: 'asc' | 'desc' }>({
-    coluna: 'data',
-    direcao: 'desc',
+    coluna: 'inscrito',
+    direcao: 'asc',
   });
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -188,6 +222,7 @@ export default function InscritosModalidadesScreen() {
   const [excluindo, setExcluindo] = useState<InscricaoModalidade | null>(null);
   const [gerando, setGerando] = useState<InscricaoModalidade | null>(null);
   const [notificando, setNotificando] = useState<InscricaoModalidade | null>(null);
+  const [cotas, setCotas] = useState<Map<number, { matricula: string; socioAtleta: boolean }>>(new Map());
   const [enviandoConfirmacao, setEnviandoConfirmacao] = useState(false);
   const [alerta, setAlerta] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -209,16 +244,25 @@ export default function InscritosModalidadesScreen() {
     setErro(null);
 
     try {
-      const [eventoCarregado, inscricoes, modalidades, turmasEvento] = await Promise.all([
+      const [eventoCarregado, inscricoes, modalidades, turmasEvento, inscritos] = await Promise.all([
         fetchEvento(eventosId),
         fetchInscritosModalidades(eventosId),
         fetchEsportes(eventosId),
         fetchTurmas(eventosId),
+        fetchInscritos(eventosId),
       ]);
+      const porInscrito = new Map<number, { matricula: string; socioAtleta: boolean }>();
+      for (const inscrito of inscritos) {
+        const matricula = inscrito.matricula.trim();
+        if (matricula) {
+          porInscrito.set(inscrito.id, { matricula, socioAtleta: inscrito.socioAtleta });
+        }
+      }
       setEvento(eventoCarregado);
       setLista(inscricoes);
       setEsportes(modalidades);
       setTurmas(turmasEvento);
+      setCotas(porInscrito);
     } catch (caught) {
       setErro(getSafeMessage(caught));
     } finally {
@@ -471,6 +515,31 @@ export default function InscritosModalidadesScreen() {
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 
+  function abrirConsulta(item: InscricaoModalidade) {
+    const cota = cotas.get(item.inscritos_id);
+    if (!cota) {
+      setErro('Não foi possível abrir a consulta deste titular.');
+      return;
+    }
+
+    router.push({
+      pathname: '/evento/[eventosId]',
+      params: {
+        eventosId: String(eventosId),
+        consulta: '1',
+        matricula: cota.matricula,
+        socioAtleta: cota.socioAtleta ? '1' : '0',
+      },
+    });
+  }
+
+  const turmaFiltrada = Boolean(turmaId);
+  const rolando = width < LARGURA_MINIMA;
+  const larguraTabela = rolando ? LARGURA_MINIMA : Math.max(280, width - 72);
+  const colunasOcultas = turmaFiltrada ? larguraColunasOcultas(larguraTabela, Boolean(modalidadeId)) : 0;
+  const larguraMinima = turmaFiltrada ? Math.max(280, larguraTabela - colunasOcultas) : LARGURA_MINIMA;
+  const maxWidthCard = turmaFiltrada && !rolando ? Math.max(320, width - 32 - colunasOcultas) : undefined;
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -493,7 +562,7 @@ export default function InscritosModalidadesScreen() {
       </View>
 
       <View style={styles.page}>
-        <View style={styles.card}>
+        <View style={[styles.card, maxWidthCard != null && { maxWidth: maxWidthCard }]}>
           <View style={styles.topo}>
             <View style={styles.tituloLinha}>
               <IconeRelatorio cor={colors.primary} />
@@ -505,7 +574,6 @@ export default function InscritosModalidadesScreen() {
           <View style={styles.filtros}>
             <View style={styles.filtro}>
               <Dropdown
-                label="Modalidade"
                 value={modalidadeId}
                 placeholder="Selecione a modalidade"
                 options={esportes.map((item) => ({ value: String(item.id), label: item.esporte }))}
@@ -514,7 +582,6 @@ export default function InscritosModalidadesScreen() {
             </View>
             <View style={styles.filtro}>
               <Dropdown
-                label="Turma"
                 value={turmaId}
                 placeholder="Selecione a turma..."
                 options={turmasDoFiltro.map((item) => ({ value: String(item.id), label: item.turma }))}
@@ -540,7 +607,7 @@ export default function InscritosModalidadesScreen() {
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
           {erro && !editando && !excluindo && !gerando ? <Text style={styles.erro}>{erro}</Text> : null}
 
-          <ListaHorizontal>
+          <ListaHorizontal larguraMinima={larguraMinima}>
             <View style={styles.tabela}>
               <FlatList
                 data={carregando ? [] : visiveis}
@@ -568,8 +635,10 @@ export default function InscritosModalidadesScreen() {
                         Titular{ordenacao.coluna === 'titular' ? (ordenacao.direcao === 'asc' ? ' ↑' : ' ↓') : ''}
                       </Text>
                     </Pressable>
-                    <Text style={[styles.cabecaTexto, styles.colEsporte]}>Modalidade</Text>
-                    <Text style={[styles.cabecaTexto, styles.colTurma]}>Turma</Text>
+                    {modalidadeId ? null : (
+                      <Text style={[styles.cabecaTexto, styles.colEsporte]}>Modalidade</Text>
+                    )}
+                    {turmaId ? null : <Text style={[styles.cabecaTexto, styles.colTurma]}>Turma</Text>}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Ordenar pela data de inscrição"
@@ -591,6 +660,9 @@ export default function InscritosModalidadesScreen() {
                     onExcluir={setExcluindo}
                     onGerar={setGerando}
                     onNotificar={setNotificando}
+                    onConsultar={abrirConsulta}
+                    ocultarModalidade={Boolean(modalidadeId)}
+                    ocultarTurma={Boolean(turmaId)}
                   />
                 )}
                 style={styles.lista}
@@ -797,7 +869,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -843,8 +915,9 @@ const styles = StyleSheet.create({
   },
   titulo: {
     color: colors.text,
-    fontSize: 14,
+    fontSize: 28,
     fontWeight: '800',
+    lineHeight: 34,
   },
   total: {
     fontFamily: fonts.sans,
@@ -853,13 +926,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   filtros: {
+    width: '100%',
     flexDirection: 'row',
+    justifyContent: 'center',
     gap: 12,
     flexWrap: 'wrap',
   },
   filtro: {
-    flexGrow: 1,
-    flexBasis: 280,
+    width: 400,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   buscaLinha: {
     flexDirection: 'row',
@@ -960,7 +1036,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   colInscrito: {
-    flexGrow: 1.2,
+    flexGrow: FLEX_INSCRITO,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
@@ -971,21 +1047,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   colTitular: {
-    flexGrow: 1.2,
+    flexGrow: FLEX_TITULAR,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     paddingRight: 8,
   },
   colEsporte: {
-    flexGrow: 0.9,
+    flexGrow: FLEX_MODALIDADE,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     paddingRight: 8,
   },
   colTurma: {
-    flexGrow: 1.6,
+    flexGrow: FLEX_TURMA,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
@@ -998,7 +1074,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   colAcoes: {
-    width: 132,
+    width: 148,
     flexShrink: 0,
     textAlign: 'center',
   },
@@ -1016,9 +1092,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   acao: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
@@ -1035,7 +1111,7 @@ const styles = StyleSheet.create({
   },
   acaoTexto: {
     color: colors.text,
-    fontSize: 16,
+    fontSize: 22,
     fontWeight: '700',
   },
   conf: {

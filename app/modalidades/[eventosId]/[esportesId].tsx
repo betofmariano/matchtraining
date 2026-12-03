@@ -1,4 +1,6 @@
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -553,7 +555,7 @@ export default function TurmaModalidadeScreen() {
                             {gerandoId === aula.id ? (
                               <ActivityIndicator color={colors.primary} />
                             ) : (
-                              <Ionicons name="checkmark" size={28} color={colors.primary} />
+                              <MaterialCommunityIcons name="check-bold" size={34} color={colors.primary} />
                             )}
                           </Pressable>
                         ) : null}
@@ -589,7 +591,7 @@ export default function TurmaModalidadeScreen() {
                             disabled={aula.aulaCancelada}
                             onPress={() => abrirLista(aula)}
                           >
-                            <Ionicons name="list" size={26} color={aula.aulaCancelada ? colors.disabled : colors.primary} />
+                            <FontAwesome5 name="bars" size={34} color={aula.aulaCancelada ? colors.disabled : colors.primary} />
                           </Pressable>
                         ) : null}
                       </View>

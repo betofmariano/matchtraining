@@ -134,6 +134,7 @@ export default function EventoScreen() {
         logoUrl={evento.logoUrl}
         matriculaInicial={consultaPorLink ? matriculaConsulta : undefined}
         socioAtletaInicial={socioAtletaConsulta}
+        ocultarEnvios={Boolean(ready && user) || consultaPorLink}
         onHome={() => router.push('/')}
         onFechar={fecharConsulta}
       />
@@ -256,7 +257,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',

@@ -10,12 +10,14 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { CabecalhoUsuario } from '@/components/cabecalho-usuario';
 import { ListaHorizontal } from '@/components/lista-horizontal';
 
 import { Dropdown } from '@/components/dropdown';
+import { IconeRelatorio } from '@/components/icone-relatorio';
 import { EditarTurmaModal, ExcluirRegistroModal } from '@/components/relatorio-modais';
 import { colors, fonts, radius } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
@@ -41,7 +43,46 @@ function mensagemAlerta(caught: unknown): string {
   return texto;
 }
 
-function Cabeca({ desktop }: { desktop: boolean }) {
+const LARGURA_MINIMA = 1200;
+const FLEX_NOME = 1.6;
+const FLEX_MODALIDADE = 1.2;
+const FLEX_TURMA = 2;
+const FLEX_TELEFONE = 0.8;
+const FLEX_DATA = 0.8;
+const FLEX_TOTAL = FLEX_NOME + FLEX_MODALIDADE + FLEX_TURMA + FLEX_TELEFONE + FLEX_DATA;
+const LARGURA_FIXA = 16 + 140;
+
+function larguraColunasOcultas(larguraTabela: number, ocultarModalidade: boolean, ocultarTurma: boolean) {
+  const flexOculto = (ocultarModalidade ? FLEX_MODALIDADE : 0) + (ocultarTurma ? FLEX_TURMA : 0);
+  const flexEspaco = Math.max(0, larguraTabela - LARGURA_FIXA);
+  return Math.round((flexEspaco * flexOculto) / FLEX_TOTAL);
+}
+
+function compararEntrada(a: ListaEspera, b: ListaEspera) {
+  if (a.created_at == null && b.created_at == null) {
+    return a.id - b.id;
+  }
+  if (a.created_at == null) {
+    return 1;
+  }
+  if (b.created_at == null) {
+    return -1;
+  }
+  if (a.created_at !== b.created_at) {
+    return a.created_at - b.created_at;
+  }
+  return a.id - b.id;
+}
+
+function Cabeca({
+  desktop,
+  ocultarModalidade,
+  ocultarTurma,
+}: {
+  desktop: boolean;
+  ocultarModalidade: boolean;
+  ocultarTurma: boolean;
+}) {
   const nome = desktop ? styles.dNome : styles.colNome;
   const esporte = desktop ? styles.dEsporte : styles.colEsporte;
   const turma = desktop ? styles.dTurma : styles.colTurma;
@@ -52,8 +93,8 @@ function Cabeca({ desktop }: { desktop: boolean }) {
   return (
     <View style={styles.cabeca}>
       <Text style={[styles.cabecaTexto, nome]}>Nome</Text>
-      <Text style={[styles.cabecaTexto, esporte]}>Modalidade</Text>
-      <Text style={[styles.cabecaTexto, turma]}>Turma</Text>
+      {ocultarModalidade ? null : <Text style={[styles.cabecaTexto, esporte]}>Modalidade</Text>}
+      {ocultarTurma ? null : <Text style={[styles.cabecaTexto, turma]}>Turma</Text>}
       <Text style={[styles.cabecaTexto, telefone]}>Telefone</Text>
       <Text style={[styles.cabecaTexto, data]}>Entrou em</Text>
       <Text style={[styles.cabecaTexto, acoes]}>Ações</Text>
@@ -64,12 +105,18 @@ function Cabeca({ desktop }: { desktop: boolean }) {
 function Linha({
   item,
   desktop,
+  ocultarModalidade,
+  ocultarTurma,
+  posicao,
   onEditar,
   onExcluir,
   onGerar,
 }: {
   item: ListaEspera;
   desktop: boolean;
+  ocultarModalidade: boolean;
+  ocultarTurma: boolean;
+  posicao: number | null;
   onEditar: (item: ListaEspera) => void;
   onExcluir: (item: ListaEspera) => void;
   onGerar: (item: ListaEspera) => void;
@@ -79,18 +126,25 @@ function Linha({
       <Text style={[styles.celula, desktop ? styles.dNome : styles.colNome]} numberOfLines={1}>
         {item.nome}
       </Text>
-      <Text style={[styles.celula, desktop ? styles.dEsporte : styles.colEsporte]} numberOfLines={1}>
-        {item.esporte}
-      </Text>
-      <Text style={[styles.celula, desktop ? styles.dTurma : styles.colTurma]} numberOfLines={2}>
-        {item.turma}
-      </Text>
+      {ocultarModalidade ? null : (
+        <Text style={[styles.celula, desktop ? styles.dEsporte : styles.colEsporte]} numberOfLines={1}>
+          {item.esporte}
+        </Text>
+      )}
+      {ocultarTurma ? null : (
+        <Text style={[styles.celula, desktop ? styles.dTurma : styles.colTurma]} numberOfLines={2}>
+          {item.turma}
+        </Text>
+      )}
       <Text style={[styles.celula, desktop ? styles.dTelefone : styles.colTelefone]} numberOfLines={1}>
         {item.telefone}
       </Text>
-      <Text style={[styles.celula, desktop ? styles.dData : styles.colData]} numberOfLines={1}>
-        {formatarMatriculaEm(item.created_at)}
-      </Text>
+      <View style={[styles.dataCelula, desktop ? styles.dData : styles.colData]}>
+        {posicao != null ? <Text style={styles.posicao}>{posicao}</Text> : null}
+        <Text style={styles.celula} numberOfLines={1}>
+          {formatarMatriculaEm(item.created_at)}
+        </Text>
+      </View>
       <View style={[styles.acoes, desktop ? styles.dAcoes : styles.colAcoes]}>
         <Pressable
           accessibilityRole="button"
@@ -106,7 +160,7 @@ function Linha({
           style={({ hovered }) => [styles.acao, hovered && styles.acaoPerigo]}
           onPress={() => onExcluir(item)}
         >
-          <Feather name="trash-2" size={15} color={colors.danger} />
+          <Feather name="trash-2" size={22} color={colors.danger} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -126,6 +180,7 @@ export default function ListaEsperaScreen() {
   const params = useLocalSearchParams<{ eventosId: string }>();
   const eventosId = Number(Array.isArray(params.eventosId) ? params.eventosId[0] : params.eventosId);
   const { user, ready } = useAuth();
+  const { width } = useWindowDimensions();
   const [evento, setEvento] = useState<Evento | null>(null);
   const [lista, setLista] = useState<ListaEspera[]>([]);
   const [esportes, setEsportes] = useState<Esporte[]>([]);
@@ -185,7 +240,8 @@ export default function ListaEsperaScreen() {
   }, [esporteId, turmas]);
 
   const visiveis = useMemo(() => {
-    const termo = normalizar(busca.trim());
+    const dropdownPreenchido = Boolean(esporteId || turmaId);
+    const termo = dropdownPreenchido ? '' : normalizar(busca.trim());
     const esporteNumero = esporteId ? Number(esporteId) : 0;
     const turmaNumero = turmaId ? Number(turmaId) : 0;
 
@@ -203,8 +259,23 @@ export default function ListaEsperaScreen() {
       }
 
       return normalizar(item.nome).includes(termo);
-    });
+    }).sort(compararEntrada);
   }, [busca, esporteId, lista, turmaId]);
+
+  const posicoes = useMemo(() => {
+    const mapa = new Map<number, number>();
+    if (!esporteId || !turmaId) {
+      return mapa;
+    }
+
+    const esporteNumero = Number(esporteId);
+    const turmaNumero = Number(turmaId);
+    const fila = lista
+      .filter((item) => item.esportes_id === esporteNumero && item.turmas_id === turmaNumero)
+      .sort(compararEntrada);
+    fila.forEach((item, indice) => mapa.set(item.id, indice + 1));
+    return mapa;
+  }, [esporteId, lista, turmaId]);
 
   function escolherEsporte(valor: string) {
     setEsporteId(valor);
@@ -296,6 +367,16 @@ export default function ListaEsperaScreen() {
     }
   }
 
+  const ocultarModalidade = Boolean(esporteId);
+  const ocultarTurma = Boolean(turmaId);
+  const rolando = width < LARGURA_MINIMA;
+  const larguraTabela = rolando ? LARGURA_MINIMA : Math.max(280, width - 72);
+  const colunasOcultas =
+    ocultarModalidade || ocultarTurma ? larguraColunasOcultas(larguraTabela, ocultarModalidade, ocultarTurma) : 0;
+  const larguraMinima =
+    colunasOcultas > 0 ? Math.max(280, larguraTabela - colunasOcultas) : LARGURA_MINIMA;
+  const maxWidthCard = colunasOcultas > 0 && !rolando ? Math.max(320, width - 32 - colunasOcultas) : undefined;
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -318,9 +399,12 @@ export default function ListaEsperaScreen() {
       </View>
 
       <View style={styles.page}>
-        <View style={styles.card}>
+        <View style={[styles.card, maxWidthCard != null && { maxWidth: maxWidthCard }]}>
           <View style={styles.topo}>
-            <Text style={styles.titulo}>Lista de Espera</Text>
+            <View style={styles.tituloLinha}>
+              <IconeRelatorio cor={colors.primary} />
+              <Text style={styles.titulo}>Lista de Espera</Text>
+            </View>
             <Text style={styles.total}>Total : {visiveis.length}</Text>
           </View>
 
@@ -341,34 +425,38 @@ export default function ListaEsperaScreen() {
                 onChange={setTurmaId}
               />
             </View>
-          </View>
-
-          <View style={styles.buscaLinha}>
-            <TextInput
-              value={busca}
-              onChangeText={setBusca}
-              placeholder="Procurar por nome..."
-              placeholderTextColor={colors.placeholder}
-              style={styles.busca}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
+            {esporteId || turmaId ? null : (
+              <TextInput
+                value={busca}
+                onChangeText={setBusca}
+                placeholder="Procurar por nome..."
+                placeholderTextColor={colors.placeholder}
+                style={styles.busca}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            )}
           </View>
 
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
           {erro && !editando && !excluindo && !gerando ? <Text style={styles.erro}>{erro}</Text> : null}
 
-          <ListaHorizontal>
+          <ListaHorizontal larguraMinima={larguraMinima}>
             <View style={[styles.tabela, styles.tabelaCheia]}>
               <FlatList
                 data={carregando ? [] : visiveis}
                 keyExtractor={(item) => String(item.id)}
-                ListHeaderComponent={<Cabeca desktop />}
+                ListHeaderComponent={
+                  <Cabeca desktop ocultarModalidade={ocultarModalidade} ocultarTurma={ocultarTurma} />
+                }
                 stickyHeaderIndices={[0]}
                 renderItem={({ item }) => (
                   <Linha
                     item={item}
                     desktop
+                    ocultarModalidade={ocultarModalidade}
+                    ocultarTurma={ocultarTurma}
+                    posicao={ocultarModalidade && ocultarTurma ? (posicoes.get(item.id) ?? null) : null}
                     onEditar={setEditando}
                     onExcluir={setExcluindo}
                     onGerar={setGerando}
@@ -468,7 +556,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -506,11 +594,18 @@ const styles = StyleSheet.create({
     gap: 12,
     flexWrap: 'wrap',
   },
+  tituloLinha: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    gap: 10,
+  },
   titulo: {
     flexShrink: 0,
     color: colors.text,
-    fontSize: 14,
+    fontSize: 28,
     fontWeight: '800',
+    lineHeight: 34,
   },
   total: {
     fontFamily: fonts.sans,
@@ -519,24 +614,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   filtros: {
+    width: '100%',
     flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
     gap: 12,
     flexWrap: 'wrap',
   },
   filtro: {
-    flexGrow: 1,
-    flexBasis: 280,
-  },
-  buscaLinha: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 16,
-    flexWrap: 'wrap',
+    width: 400,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   busca: {
-    width: '100%',
-    maxWidth: 280,
+    width: 280,
+    flexGrow: 0,
+    flexShrink: 0,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -567,14 +660,14 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   dNome: {
-    flexGrow: 1.6,
+    flexGrow: FLEX_NOME,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     paddingRight: 8,
   },
   dEsporte: {
-    flexGrow: 1.2,
+    flexGrow: FLEX_MODALIDADE,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
@@ -582,7 +675,7 @@ const styles = StyleSheet.create({
     textAlign: 'left',
   },
   dTurma: {
-    flexGrow: 2,
+    flexGrow: FLEX_TURMA,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
@@ -590,22 +683,35 @@ const styles = StyleSheet.create({
     textAlign: 'left',
   },
   dTelefone: {
-    flexGrow: 0.8,
+    flexGrow: FLEX_TELEFONE,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     textAlign: 'center',
   },
   dData: {
-    flexGrow: 0.8,
+    flexGrow: FLEX_DATA,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     textAlign: 'center',
   },
+  dataCelula: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  posicao: {
+    fontFamily: fonts.sans,
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
   dAcoes: {
-    width: 112,
+    width: 140,
     flexShrink: 0,
+    textAlign: 'center',
   },
   cabeca: {
     width: '100%',
@@ -665,17 +771,19 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   colAcoes: {
-    width: 112,
+    width: 140,
+    textAlign: 'center',
   },
   acoes: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
   },
   acao: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
@@ -691,7 +799,7 @@ const styles = StyleSheet.create({
     borderColor: colors.danger,
   },
   acaoTexto: {
-    fontSize: 16,
+    fontSize: 22,
     fontWeight: '700',
   },
   acaoEditar: {

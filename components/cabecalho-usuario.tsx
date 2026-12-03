@@ -1,4 +1,4 @@
-import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -24,9 +24,11 @@ function iniciais(nome: string, email: string): string {
 export function CabecalhoUsuario({
   onVoltar,
   empurrar = true,
+  mostrarVoltar = true,
 }: {
   onVoltar?: () => void;
   empurrar?: boolean;
+  mostrarVoltar?: boolean;
 }) {
   const router = useRouter();
   const { user } = useAuth();
@@ -52,14 +54,16 @@ export function CabecalhoUsuario({
 
   return (
     <View style={[styles.grupo, empurrar && styles.empurrar]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Voltar"
-        onPress={voltar}
-        style={({ hovered, pressed }) => [styles.voltar, (hovered || pressed) && styles.voltarHover]}
-      >
-        <Feather name="arrow-left" size={22} color={colors.primary} />
-      </Pressable>
+      {mostrarVoltar ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Voltar"
+          onPress={voltar}
+          style={({ hovered, pressed }) => [styles.voltar, (hovered || pressed) && styles.voltarHover]}
+        >
+          <MaterialCommunityIcons name="arrow-left-bold" size={28} color={colors.primary} />
+        </Pressable>
+      ) : null}
       {user ? (
         <View
           accessibilityRole="image"
@@ -76,9 +80,7 @@ export function CabecalhoUsuario({
             <Text style={styles.avatarTexto}>{iniciais(user.nome, user.email)}</Text>
           )}
         </View>
-      ) : (
-        <View style={styles.vazio} />
-      )}
+      ) : null}
     </View>
   );
 }
@@ -95,7 +97,7 @@ const styles = StyleSheet.create({
   grupo: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 4,
   },
   empurrar: {
     marginLeft: 'auto',
@@ -105,7 +107,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
@@ -139,13 +141,5 @@ const styles = StyleSheet.create({
     color: colors.surface,
     fontSize: 16,
     fontWeight: '700',
-  },
-  vazio: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
   },
 });

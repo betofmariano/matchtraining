@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { CabecalhoUsuario } from '@/components/cabecalho-usuario';
 import { colors, radius } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useGestorEsporte } from '@/hooks/use-gestor-esporte';
+
+const LARGURA_CELULAR = 900;
 
 export function BarraProfessor({
   logoUrl,
@@ -16,9 +18,12 @@ export function BarraProfessor({
   mostrarModalidades?: boolean;
 }) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const { user } = useAuth();
-  const { pronto, somenteEsporte } = useGestorEsporte(eventosId);
+  const { pronto, somenteEsporte, gestor } = useGestorEsporte(eventosId);
   const mostrarGestao = Boolean(user && pronto && !somenteEsporte);
+  const celular = width < LARGURA_CELULAR;
+  const exibirHome = !(celular && Boolean(user) && (!pronto || gestor));
 
   function irEvento() {
     router.push({ pathname: '/evento/[eventosId]', params: { eventosId: String(eventosId) } });
@@ -30,9 +35,11 @@ export function BarraProfessor({
         {logoUrl ? <Image source={{ uri: logoUrl }} style={styles.logo} resizeMode="contain" /> : <View style={styles.logo} />}
       </Pressable>
       <View style={styles.acoes}>
-        <Pressable accessibilityRole="button" style={styles.pill} onPress={irEvento}>
-          <Text style={styles.pillTexto}>Home</Text>
-        </Pressable>
+        {exibirHome ? (
+          <Pressable accessibilityRole="button" style={styles.pill} onPress={irEvento}>
+            <Text style={styles.pillTexto}>Home</Text>
+          </Pressable>
+        ) : null}
         {mostrarModalidades ? (
           <Pressable
             accessibilityRole="button"
@@ -65,34 +72,36 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
   logo: {
-    width: 52,
-    height: 52,
+    width: 44,
+    height: 44,
   },
   acoes: {
     flex: 1,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
+    flexWrap: 'nowrap',
+    justifyContent: 'flex-end',
     alignItems: 'center',
-    gap: 18,
+    gap: 8,
   },
   pill: {
     backgroundColor: colors.primary,
+    borderWidth: 1,
+    borderColor: colors.primary,
     borderRadius: radius.sm,
-    paddingHorizontal: 18,
+    paddingHorizontal: 12,
     paddingVertical: 8,
   },
   pillTexto: {
-    color: colors.surface,
-    fontSize: 16,
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '700',
   },
 });

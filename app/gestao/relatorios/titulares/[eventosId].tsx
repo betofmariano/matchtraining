@@ -77,7 +77,7 @@ function Linha({
           style={({ hovered }) => [styles.acao, hovered && styles.acaoHover]}
           onPress={() => onEditar(item)}
         >
-          <Feather name="edit-2" size={15} color={colors.primary} />
+          <Feather name="edit-2" size={22} color={colors.primary} />
         </Pressable>
         {podeExcluir ? (
           <Pressable
@@ -86,7 +86,7 @@ function Linha({
             style={({ hovered }) => [styles.acao, hovered && styles.acaoPerigo]}
             onPress={() => onExcluir(item)}
           >
-            <Feather name="trash-2" size={15} color={colors.danger} />
+            <Feather name="trash-2" size={22} color={colors.danger} />
           </Pressable>
         ) : null}
       </View>
@@ -211,6 +211,7 @@ export default function ListaTitularesScreen() {
     }
 
     setCarregando(true);
+    setSomenteSemInscritos(false);
     setErro(null);
 
     try {
@@ -411,32 +412,30 @@ export default function ListaTitularesScreen() {
             </View>
             <Text style={styles.total}>Total : {visiveis.length}</Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: somenteSemInscritos }}
-            disabled={carregando}
-            onPress={() => void mostrarSemInscritos()}
-            style={({ hovered, pressed }) => [
-              styles.filtro,
-              (hovered || pressed || somenteSemInscritos) && styles.filtroAtivo,
-              carregando && styles.filtroDesabilitado,
-            ]}
-          >
-            {({ hovered, pressed }) => (
-              <Text style={[styles.filtroTexto, (hovered || pressed || somenteSemInscritos) && styles.filtroTextoAtivo]}>
-                Titulares sem inscritos
-              </Text>
-            )}
-          </Pressable>
-          <TextInput
-            value={busca}
-            onChangeText={setBusca}
-            placeholder="Procurar por nome ou cota"
-            placeholderTextColor={colors.placeholder}
-            style={styles.busca}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
+          <View style={styles.filtros}>
+            <TextInput
+              value={busca}
+              onChangeText={setBusca}
+              placeholder="Procurar por nome ou cota"
+              placeholderTextColor={colors.placeholder}
+              style={styles.busca}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityLabel="Filtrar Titulares vazios"
+              accessibilityState={{ checked: somenteSemInscritos }}
+              disabled={carregando}
+              onPress={() => void mostrarSemInscritos()}
+              style={({ hovered }) => [styles.opcao, hovered && styles.opcaoHover, carregando && styles.filtroDesabilitado]}
+            >
+              <View style={[styles.caixa, somenteSemInscritos && styles.caixaOn]}>
+                {somenteSemInscritos ? <Text style={styles.marca}>✓</Text> : null}
+              </View>
+              <Text style={styles.opcaoTexto}>Filtrar Titulares vazios</Text>
+            </Pressable>
+          </View>
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
           {pesquisando ? <Text style={styles.aguarde}>Aguarde a pesquisa.</Text> : null}
           {erro && !editando && !excluindo ? <Text style={styles.erro}>{erro}</Text> : null}
@@ -535,7 +534,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -559,6 +558,7 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     width: '100%',
+    maxWidth: 800,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -581,8 +581,9 @@ const styles = StyleSheet.create({
   },
   titulo: {
     color: colors.text,
-    fontSize: 14,
+    fontSize: 28,
     fontWeight: '800',
+    lineHeight: 34,
   },
   total: {
     fontFamily: fonts.sans,
@@ -590,32 +591,56 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
   },
-  filtro: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+  filtros: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 720,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
   },
-  filtroAtivo: {
+  opcao: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    gap: 8,
+    minHeight: 36,
+  },
+  opcaoHover: {
+    opacity: 0.8,
+  },
+  caixa: {
+    width: 22,
+    height: 22,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  caixaOn: {
     backgroundColor: colors.primary,
+  },
+  marca: {
+    color: colors.surface,
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 16,
+  },
+  opcaoTexto: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
   },
   filtroDesabilitado: {
     opacity: 0.6,
   },
-  filtroTexto: {
-    color: colors.primary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  filtroTextoAtivo: {
-    color: '#FFFFFF',
-  },
   busca: {
-    alignSelf: 'center',
-    width: '100%',
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 180,
     maxWidth: 320,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -701,17 +726,17 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   colAcoes: {
-    width: 80,
+    width: 96,
     flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 6,
+    gap: 8,
   },
   acao: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',

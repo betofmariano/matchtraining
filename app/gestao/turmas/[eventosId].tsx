@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -153,39 +154,31 @@ export default function CadastroTurmasScreen() {
         <View style={styles.card}>
           <Text style={styles.titulo}>Turmas</Text>
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
-          <View style={styles.colunas}>
-            <View style={styles.coluna}>
-              <Dropdown
-                label="Esporte"
-                value={esporteId}
-                placeholder="Esporte"
-                options={esportes.map((item) => ({ value: String(item.id), label: item.esporte }))}
-                onChange={setEsporteId}
-              />
-              <Caixa marcado={liberada} onPress={() => setLiberada((valor) => !valor)} label="Inscrição Liberada" />
-            </View>
-            <View style={styles.coluna}>
-              <Text style={styles.label}>Turma</Text>
-              <TextInput
-                value={turma}
-                onChangeText={setTurma}
-                placeholder="Turma"
-                placeholderTextColor={colors.placeholder}
-                style={styles.input}
-              />
-              <Caixa marcado={espera} onPress={() => setEspera((valor) => !valor)} label="Lista de Espera" />
-            </View>
-          </View>
+          <Dropdown
+            value={esporteId}
+            placeholder="selecionar Modalidade"
+            options={esportes.map((item) => ({ value: String(item.id), label: item.esporte }))}
+            onChange={setEsporteId}
+          />
+          <TextInput
+            value={turma}
+            onChangeText={setTurma}
+            placeholder="adicionar Turma"
+            placeholderTextColor={colors.placeholder}
+            style={styles.input}
+          />
           <Text style={styles.label}>Observação</Text>
           <TextInput
             value={observacao}
             onChangeText={setObservacao}
-            placeholder="Dias e horários"
+            placeholder="escreva aqui os dias e horários da turma"
             placeholderTextColor={colors.placeholder}
             multiline
             textAlignVertical="top"
             style={[styles.input, styles.observacao]}
           />
+          <Caixa marcado={liberada} onPress={() => setLiberada((valor) => !valor)} label="Inscrição Liberada" />
+          <Caixa marcado={espera} onPress={() => setEspera((valor) => !valor)} label="Lista de Espera" />
           {erro ? <Text style={styles.erro}>{erro}</Text> : null}
           {ok ? <Text style={styles.ok}>{ok}</Text> : null}
           <Pressable
@@ -198,15 +191,17 @@ export default function CadastroTurmasScreen() {
             ]}
             onPress={() => void confirmar()}
           >
-            <Text style={styles.confirmarTexto}>{salvando ? 'Salvando...' : 'Confirmar'}</Text>
+            <Text style={styles.confirmarTexto}>{salvando ? 'Salvando...' : 'adicionar Turma'}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
+            style={({ hovered, pressed }) => [styles.lista, (hovered || pressed) && styles.listaHover]}
             onPress={() =>
               router.push({ pathname: '/gestao/lista-turmas/[eventosId]', params: { eventosId: String(eventosId) } })
             }
           >
-            <Text style={styles.link}>Lista de Turmas</Text>
+            <Feather name="list" size={22} color={colors.surface} />
+            <Text style={styles.listaTexto}>Lista de Turmas</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -224,7 +219,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -259,16 +254,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '800',
     textAlign: 'center',
-  },
-  colunas: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 16,
-  },
-  coluna: {
-    flexGrow: 1,
-    flexBasis: 260,
-    gap: 12,
   },
   label: {
     color: colors.text,
@@ -346,10 +331,25 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '700',
   },
-  link: {
-    color: colors.primary,
-    fontSize: 15,
+  lista: {
+    alignSelf: 'center',
+    width: 200,
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  listaHover: {
+    backgroundColor: colors.primaryHover,
+  },
+  listaTexto: {
+    color: colors.surface,
+    fontSize: 16,
     fontWeight: '700',
-    textAlign: 'center',
   },
 });

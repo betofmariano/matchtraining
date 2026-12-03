@@ -18,6 +18,7 @@ import { CabecalhoUsuario } from '@/components/cabecalho-usuario';
 import { ListaHorizontal } from '@/components/lista-horizontal';
 
 import { IconeRelatorio } from '@/components/icone-relatorio';
+import { Dropdown } from '@/components/dropdown';
 import { ExcluirRegistroModal } from '@/components/relatorio-modais';
 import { colors, fonts, radius } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
@@ -30,6 +31,18 @@ import {
 } from '@/services/matricula-service';
 import type { AtestadoEnviado, Evento } from '@/types/matricula';
 import { formatarMatriculaEm, normalizar } from '@/utils/relatorio-data';
+
+const LARGURA_CARD = 800;
+const FLEX_NOME = 1.4;
+const FLEX_MODALIDADES = 1;
+const FLEX_DATA = 0.7;
+const FLEX_TOTAL = FLEX_NOME + FLEX_MODALIDADES + FLEX_DATA;
+const LARGURA_FIXA = 16 + 48 + 48 + 48;
+
+function larguraColunaModalidades(larguraTabela: number) {
+  const flexEspaco = Math.max(0, larguraTabela - LARGURA_FIXA);
+  return Math.round((flexEspaco * FLEX_MODALIDADES) / FLEX_TOTAL);
+}
 
 function modalidadesVisiveis(lista: string[]) {
   const vistas = new Set<string>();
@@ -77,12 +90,14 @@ function Caixa({
   );
 }
 
-function Cabeca({ desktop }: { desktop: boolean }) {
+function Cabeca({ desktop, ocultarModalidades }: { desktop: boolean; ocultarModalidades: boolean }) {
   return (
     <View style={styles.cabeca}>
       <Text style={[styles.cabecaTexto, desktop ? styles.dOlho : styles.colOlho]} />
       <Text style={[styles.cabecaTexto, desktop ? styles.dNome : styles.colNome]}>Nome</Text>
-      <Text style={[styles.cabecaTexto, desktop ? styles.dModalidades : styles.colModalidades]}>Modalidades</Text>
+      {ocultarModalidades ? null : (
+        <Text style={[styles.cabecaTexto, desktop ? styles.dModalidades : styles.colModalidades]}>Modalidades</Text>
+      )}
       <Text style={[styles.cabecaTexto, desktop ? styles.dData : styles.colData]}>Enviado em</Text>
       <Text style={[styles.cabecaTexto, desktop ? styles.dConf : styles.colConf]} />
       <Text style={[styles.cabecaTexto, desktop ? styles.dLixo : styles.colLixo]} />
@@ -96,12 +111,14 @@ function Linha({
   onVer,
   onConfirmar,
   onExcluir,
+  ocultarModalidades,
 }: {
   item: AtestadoEnviado;
   desktop: boolean;
   onVer: (item: AtestadoEnviado) => void;
   onConfirmar: (item: AtestadoEnviado) => void;
   onExcluir: (item: AtestadoEnviado) => void;
+  ocultarModalidades: boolean;
 }) {
   return (
     <View style={styles.linha}>
@@ -112,13 +129,15 @@ function Linha({
           style={({ hovered }) => [styles.acao, hovered && styles.acaoHover]}
           onPress={() => onVer(item)}
         >
-          <Feather name="eye" size={16} color={colors.primary} />
+          <Feather name="eye" size={22} color={colors.primary} />
         </Pressable>
       </View>
       <Text style={[styles.celula, desktop ? styles.dNome : styles.colNome]}>{item.nome}</Text>
-      <Text style={[styles.celula, desktop ? styles.dModalidades : styles.colModalidades]}>
-        {modalidadesVisiveis(item.modalidades).join(', ')}
-      </Text>
+      {ocultarModalidades ? null : (
+        <Text style={[styles.celula, desktop ? styles.dModalidades : styles.colModalidades]}>
+          {modalidadesVisiveis(item.modalidades).join(', ')}
+        </Text>
+      )}
       <Text style={[styles.celula, desktop ? styles.dData : styles.colData]}>{formatarMatriculaEm(item.created_at)}</Text>
       <View style={[styles.centro, desktop ? styles.dConf : styles.colConf]}>
         <Pressable
@@ -139,7 +158,7 @@ function Linha({
           style={({ hovered }) => [styles.acao, hovered && styles.acaoPerigo]}
           onPress={() => onExcluir(item)}
         >
-          <Feather name="trash-2" size={15} color={colors.danger} />
+          <Feather name="trash-2" size={22} color={colors.danger} />
         </Pressable>
       </View>
     </View>
@@ -156,6 +175,7 @@ export default function ListaAtestadosScreen() {
   const [evento, setEvento] = useState<Evento | null>(null);
   const [lista, setLista] = useState<AtestadoEnviado[]>([]);
   const [busca, setBusca] = useState('');
+  const [modalidade, setModalidade] = useState('');
   const [somentePendentes, setSomentePendentes] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -198,11 +218,29 @@ export default function ListaAtestadosScreen() {
     void carregar();
   }, [carregar]);
 
+  const modalidades = useMemo(() => {
+    const vistas = new Set<string>();
+    for (const item of lista) {
+      for (const nome of item.modalidades) {
+        const texto = nome.trim();
+        if (texto) {
+          vistas.add(texto);
+        }
+      }
+    }
+    return [...vistas].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [lista]);
+
   const visiveis = useMemo(() => {
     const termo = normalizar(busca.trim());
+    const modalidadeEscolhida = normalizar(modalidade);
 
     return lista.filter((item) => {
       if (somentePendentes ? item.confirmado : !item.confirmado) {
+        return false;
+      }
+
+      if (modalidadeEscolhida && !item.modalidades.some((nome) => normalizar(nome) === modalidadeEscolhida)) {
         return false;
       }
 
@@ -212,7 +250,7 @@ export default function ListaAtestadosScreen() {
 
       return normalizar(item.nome).includes(termo);
     });
-  }, [busca, lista, somentePendentes]);
+  }, [busca, lista, modalidade, somentePendentes]);
 
   async function alternarConfirmacao(item: AtestadoEnviado) {
     if (salvando) {
@@ -252,11 +290,18 @@ export default function ListaAtestadosScreen() {
     }
   }
 
+  const ocultarModalidades = Boolean(modalidade);
+  const larguraCard = Math.min(LARGURA_CARD, Math.max(320, width - 32));
+  const larguraTabela = Math.max(280, larguraCard - 40);
+  const colunaModalidades = ocultarModalidades ? larguraColunaModalidades(larguraTabela) : 0;
+  const larguraMinima = Math.max(280, larguraTabela - colunaModalidades);
+  const maxWidthCard = Math.max(320, larguraCard - colunaModalidades);
+
   const listaDados = (
     <FlatList
       data={carregando ? [] : visiveis}
       keyExtractor={(item) => String(item.id)}
-      ListHeaderComponent={<Cabeca desktop={desktop} />}
+      ListHeaderComponent={<Cabeca desktop={desktop} ocultarModalidades={ocultarModalidades} />}
       stickyHeaderIndices={[0]}
       renderItem={({ item }) => (
         <Linha
@@ -265,6 +310,7 @@ export default function ListaAtestadosScreen() {
           onVer={setVendo}
           onConfirmar={(linha) => void alternarConfirmacao(linha)}
           onExcluir={setExcluindo}
+          ocultarModalidades={ocultarModalidades}
         />
       )}
       style={styles.lista}
@@ -296,7 +342,7 @@ export default function ListaAtestadosScreen() {
       </View>
 
       <View style={styles.page}>
-        <View style={styles.card}>
+        <View style={[styles.card, maxWidthCard != null && { maxWidth: maxWidthCard }]}>
           <View style={styles.topo}>
             <View style={styles.tituloLinha}>
               <IconeRelatorio cor={colors.primary} />
@@ -305,6 +351,14 @@ export default function ListaAtestadosScreen() {
             <Text style={styles.total}>Total : {visiveis.length}</Text>
           </View>
           <View style={styles.buscaLinha}>
+            <View style={styles.filtro}>
+              <Dropdown
+                value={modalidade}
+                placeholder="Selecione a Modalidade"
+                options={modalidades.map((nome) => ({ value: nome, label: nome }))}
+                onChange={setModalidade}
+              />
+            </View>
             <TextInput
               value={busca}
               onChangeText={setBusca}
@@ -319,7 +373,7 @@ export default function ListaAtestadosScreen() {
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
           {erro && !excluindo ? <Text style={styles.erro}>{erro}</Text> : null}
 
-          <ListaHorizontal>
+          <ListaHorizontal larguraMinima={larguraMinima}>
             <View style={[styles.tabela, styles.tabelaCheia]}>{listaDados}</View>
           </ListaHorizontal>
         </View>
@@ -383,7 +437,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -430,8 +484,9 @@ const styles = StyleSheet.create({
   titulo: {
     fontFamily: fonts.sans,
     color: colors.text,
-    fontSize: 14,
+    fontSize: 28,
     fontWeight: '800',
+    lineHeight: 34,
   },
   total: {
     fontFamily: fonts.sans,
@@ -440,16 +495,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   buscaLinha: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 16,
     flexWrap: 'wrap',
   },
+  filtro: {
+    width: 400,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   busca: {
     fontFamily: fonts.sans,
-    width: '100%',
-    maxWidth: 280,
+    width: 280,
+    flexGrow: 0,
+    flexShrink: 0,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -553,21 +615,21 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   dNome: {
-    flexGrow: 1.4,
+    flexGrow: FLEX_NOME,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     paddingRight: 8,
   },
   dModalidades: {
-    flexGrow: 1,
+    flexGrow: FLEX_MODALIDADES,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     paddingRight: 8,
   },
   dData: {
-    flexGrow: 0.7,
+    flexGrow: FLEX_DATA,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
@@ -597,15 +659,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   colConf: {
-    width: 48,
+    width: 52,
   },
   colLixo: {
-    width: 48,
+    width: 52,
   },
   acao: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',

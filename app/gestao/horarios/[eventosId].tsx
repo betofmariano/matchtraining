@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -55,16 +56,6 @@ function Caixa({ marcado, onPress, label }: { marcado: boolean; onPress: () => v
       </View>
       <Text style={styles.checkLabel}>{label}</Text>
     </Pressable>
-  );
-}
-
-function Grade() {
-  return (
-    <View style={styles.grade}>
-      {Array.from({ length: 9 }, (_, indice) => (
-        <View key={indice} style={styles.gradeCelula} />
-      ))}
-    </View>
   );
 }
 
@@ -228,7 +219,6 @@ export default function CadastroHorariosScreen() {
           <Text style={styles.titulo}>Cadastro de Horários</Text>
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
           <Dropdown
-            label="Modalidade"
             value={esporteId}
             placeholder="Selecione a modalidade"
             options={esportes.map((item) => ({ value: String(item.id), label: item.esporte }))}
@@ -238,7 +228,6 @@ export default function CadastroHorariosScreen() {
             }}
           />
           <Dropdown
-            label="Turma"
             value={turmaId}
             placeholder="Selecione a turma"
             disabled={!esporteId}
@@ -300,15 +289,15 @@ export default function CadastroHorariosScreen() {
             >
               <Text style={styles.salvarTexto}>{salvando ? 'Salvando...' : '✓ Salvar'}</Text>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Lista de Horários"
-              style={({ hovered, pressed }) => [styles.listaBotao, (hovered || pressed) && styles.outlineHover]}
-              onPress={irParaLista}
-            >
-              <Grade />
-            </Pressable>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            style={({ hovered, pressed }) => [styles.lista, (hovered || pressed) && styles.listaHover]}
+            onPress={irParaLista}
+          >
+            <Feather name="list" size={22} color={colors.surface} />
+            <Text style={styles.listaTexto}>Lista de Horários</Text>
+          </Pressable>
         </View>
         )}
       </ScrollView>
@@ -326,7 +315,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -473,27 +462,25 @@ const styles = StyleSheet.create({
   desabilitado: {
     opacity: 0.5,
   },
-  listaBotao: {
-    width: 46,
-    height: 46,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
+  lista: {
+    alignSelf: 'center',
+    width: 200,
+    minHeight: 52,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
+    gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
-  grade: {
-    width: 18,
-    height: 18,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 2,
+  listaHover: {
+    backgroundColor: colors.primaryHover,
   },
-  gradeCelula: {
-    width: 4,
-    height: 4,
-    borderRadius: 1,
-    backgroundColor: colors.text,
+  listaTexto: {
+    color: colors.surface,
+    fontSize: 16,
+    fontWeight: '700',
   },
 });

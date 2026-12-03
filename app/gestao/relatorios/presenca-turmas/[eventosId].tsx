@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { CabecalhoUsuario } from '@/components/cabecalho-usuario';
@@ -32,6 +33,18 @@ const CORES = {
   destaque: '#E89520',
   erro: '#D64545',
 };
+const FLEX_MODALIDADE = 1.4;
+const FLEX_TURMA = 4;
+const FLEX_NUMERO = 0.9;
+const FLEX_INDICE = 1;
+const FLEX_TOTAL = FLEX_MODALIDADE + FLEX_TURMA + FLEX_NUMERO * 5 + FLEX_INDICE;
+const LARGURA_MINIMA = 980;
+const LARGURA_FIXA = 12;
+
+function larguraColunaModalidade(larguraTabela: number) {
+  const flexEspaco = Math.max(0, larguraTabela - LARGURA_FIXA);
+  return Math.round((flexEspaco * FLEX_MODALIDADE) / FLEX_TOTAL);
+}
 
 function inicioDoDia(iso: string) {
   const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -59,6 +72,40 @@ function indicePresenca(presentes: number, lista: number) {
   }
 
   return String(Math.round((presentes / lista) * 100));
+}
+
+function formatarMilhar(valor: number) {
+  const inteiro = String(Math.trunc(Math.abs(valor)));
+  const comPonto = inteiro.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return valor < 0 ? `-${comPonto}` : comPonto;
+}
+
+function maisLargo(textos: string[]) {
+  return textos.reduce((melhor, texto) => {
+    const atual = contarNumero(texto);
+    const previo = contarNumero(melhor);
+
+    if (atual.digitos > previo.digitos || (atual.digitos === previo.digitos && atual.pontos > previo.pontos)) {
+      return texto;
+    }
+
+    return melhor;
+  }, '0');
+}
+
+function contarNumero(texto: string) {
+  let digitos = 0;
+  let pontos = 0;
+
+  for (const char of texto) {
+    if (char === '.') {
+      pontos += 1;
+    } else {
+      digitos += 1;
+    }
+  }
+
+  return { digitos, pontos };
 }
 
 function Coluna({
@@ -89,6 +136,21 @@ function Coluna({
   );
 }
 
+function ColunaNumero({ texto, flex, medida }: { texto: string; flex: number; medida: string }) {
+  return (
+    <View style={[styles.coluna, { flexGrow: flex }, styles.colunaCentro]}>
+      <View>
+        <Text accessible={false} importantForAccessibility="no" style={[styles.celula, styles.numero, styles.numeroMedida]}>
+          {medida}
+        </Text>
+        <View style={styles.numeroValor}>
+          <Text style={[styles.celula, styles.numero]}>{texto}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export default function PresencaTurmasScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -100,10 +162,10 @@ export default function PresencaTurmasScreen() {
   const dataInicial = Array.isArray(params.dataInicial) ? params.dataInicial[0] : params.dataInicial || primeiroDiaDoMes();
   const dataFinal = Array.isArray(params.dataFinal) ? params.dataFinal[0] : params.dataFinal || hojeIso();
   const { user, ready } = useAuth();
+  const { width } = useWindowDimensions();
   const [evento, setEvento] = useState<Evento | null>(null);
   const [lista, setLista] = useState<ResumoPresencaTurma[]>([]);
   const [modalidadeId, setModalidadeId] = useState('');
-  const [turmaId, setTurmaId] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [gerandoPdf, setGerandoPdf] = useState(false);
@@ -191,37 +253,15 @@ export default function PresencaTurmasScreen() {
       .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
   }, [lista]);
 
-  const turmas = useMemo(() => {
-    const modalidade = Number(modalidadeId);
-
-    return lista
-      .filter((item) => item.turma && (!modalidade || item.esportes_id === modalidade))
-      .map((item) => ({ value: String(item.turmas_id), label: item.turma }))
-      .filter((item, indice, todos) => todos.findIndex((outro) => outro.value === item.value) === indice)
-      .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
-  }, [lista, modalidadeId]);
-
   const visiveis = useMemo(() => {
     const modalidade = Number(modalidadeId);
-    const turma = Number(turmaId);
 
-    return lista.filter((item) => {
-      if (modalidade && item.esportes_id !== modalidade) {
-        return false;
-      }
-
-      if (turma && item.turmas_id !== turma) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [lista, modalidadeId, turmaId]);
+    return lista.filter((item) => !modalidade || item.esportes_id === modalidade);
+  }, [lista, modalidadeId]);
 
   const totalAlunos = visiveis.reduce((soma, item) => soma + item.alunos, 0);
   const totalPresentes = visiveis.reduce((soma, item) => soma + item.presentes, 0);
   const modalidadeSelecionada = modalidades.find((item) => item.value === modalidadeId)?.label ?? '';
-  const turmaSelecionada = turmas.find((item) => item.value === turmaId)?.label ?? '';
 
   function gerarPdf() {
     if (gerandoPdf || visiveis.length === 0) {
@@ -235,7 +275,7 @@ export default function PresencaTurmasScreen() {
       dataInicial,
       dataFinal,
       modalidade: modalidadeSelecionada,
-      turma: turmaSelecionada,
+      turma: '',
       linhas: visiveis,
       totalAlunos,
       totalPresentes,
@@ -246,7 +286,6 @@ export default function PresencaTurmasScreen() {
 
   function alterarPeriodo(inicio: string, fim: string) {
     setModalidadeId('');
-    setTurmaId('');
     router.replace({
       pathname: '/gestao/relatorios/presenca-turmas/[eventosId]',
       params: {
@@ -257,28 +296,43 @@ export default function PresencaTurmasScreen() {
     });
   }
 
+  const ocultarModalidade = Boolean(modalidadeId);
+  const rolando = width < LARGURA_MINIMA;
+  const larguraTabela = rolando ? LARGURA_MINIMA : Math.max(280, width - 32);
+  const colunaModalidade = ocultarModalidade ? larguraColunaModalidade(larguraTabela) : 0;
+  const larguraMinima = colunaModalidade > 0 ? Math.max(280, larguraTabela - colunaModalidade) : LARGURA_MINIMA;
+  const maxWidthTabela = colunaModalidade > 0 && !rolando ? Math.max(320, width - 32 - colunaModalidade) : undefined;
+
+  const numeros = visiveis.map((item) => [
+    formatarMilhar(item.alunos),
+    formatarMilhar(item.aulas),
+    formatarMilhar(item.listaPresenca),
+    formatarMilhar(item.presentes),
+    formatarMilhar(item.faltasJustificadas),
+    indicePresenca(item.presentes, item.listaPresenca),
+  ]);
+  const medidasNumero = numeros[0]?.map((_, coluna) => maisLargo(numeros.map((linha) => linha[coluna]))) ?? [];
+  const flexNumero = [FLEX_NUMERO, FLEX_NUMERO, FLEX_NUMERO, FLEX_NUMERO, FLEX_NUMERO, FLEX_INDICE];
+
   const tabela = (
-    <View style={styles.tabela}>
+    <View style={[styles.tabela, maxWidthTabela != null && { width: maxWidthTabela, alignSelf: 'center' }]}>
       <View style={styles.cabeca}>
-        <Coluna texto="Modalidade" flex={1.4} cabeca />
-        <Coluna texto="Turma" flex={2.4} cabeca />
-        <Coluna texto={'Alunos\nTurma'} flex={0.9} centro cabeca />
-        <Coluna texto={'Aulas\nPeríodo'} flex={0.9} centro cabeca />
-        <Coluna texto={'Lista\nPresença'} flex={0.9} centro cabeca />
-        <Coluna texto={'Total\nPresente'} flex={0.9} centro cabeca />
-        <Coluna texto={'Faltas\nJustif'} flex={0.9} centro cabeca />
-        <Coluna texto={'Índice %\nPresença'} flex={1} centro cabeca />
+        {ocultarModalidade ? null : <Coluna texto="Modalidade" flex={FLEX_MODALIDADE} cabeca />}
+        <Coluna texto="Turma" flex={FLEX_TURMA} cabeca />
+        <Coluna texto={'Alunos\nTurma'} flex={FLEX_NUMERO} centro cabeca />
+        <Coluna texto={'Aulas\nPeríodo'} flex={FLEX_NUMERO} centro cabeca />
+        <Coluna texto={'Lista\nPresença'} flex={FLEX_NUMERO} centro cabeca />
+        <Coluna texto={'Total\nPresente'} flex={FLEX_NUMERO} centro cabeca />
+        <Coluna texto={'Faltas\nJustif'} flex={FLEX_NUMERO} centro cabeca />
+        <Coluna texto={'Índice %\nPresença'} flex={FLEX_INDICE} centro cabeca />
       </View>
-      {visiveis.map((item) => (
+      {visiveis.map((item, indice) => (
         <View key={item.id} style={styles.linha}>
-          <Coluna texto={item.modalidade} flex={1.4} />
-          <Coluna texto={item.turma} flex={2.4} />
-          <Coluna texto={String(item.alunos)} flex={0.9} centro />
-          <Coluna texto={String(item.aulas)} flex={0.9} centro />
-          <Coluna texto={String(item.listaPresenca)} flex={0.9} centro />
-          <Coluna texto={String(item.presentes)} flex={0.9} centro />
-          <Coluna texto={String(item.faltasJustificadas)} flex={0.9} centro />
-          <Coluna texto={indicePresenca(item.presentes, item.listaPresenca)} flex={1} centro />
+          {ocultarModalidade ? null : <Coluna texto={item.modalidade} flex={FLEX_MODALIDADE} />}
+          <Coluna texto={item.turma} flex={FLEX_TURMA} />
+          {numeros[indice].map((texto, coluna) => (
+            <ColunaNumero key={coluna} texto={texto} flex={flexNumero[coluna]} medida={medidasNumero[coluna]} />
+          ))}
         </View>
       ))}
     </View>
@@ -323,18 +377,7 @@ export default function PresencaTurmasScreen() {
                 value={modalidadeId}
                 placeholder="Selecione a modalidade"
                 options={modalidades}
-                onChange={(valor) => {
-                  setModalidadeId(valor);
-                  setTurmaId('');
-                }}
-              />
-            </View>
-            <View style={styles.filtro}>
-              <Dropdown
-                value={turmaId}
-                placeholder="Selecione a turma..."
-                options={turmas}
-                onChange={setTurmaId}
+                onChange={setModalidadeId}
               />
             </View>
           </View>
@@ -372,12 +415,12 @@ export default function PresencaTurmasScreen() {
           {!carregando && !erro ? (
             <>
               <View style={styles.totais}>
-                <Text style={styles.total}>Total de alunos : {totalAlunos}</Text>
-                <Text style={styles.total}>Total Presentes : {totalPresentes}</Text>
+                <Text style={styles.total}>Total de alunos : {formatarMilhar(totalAlunos)}</Text>
+                <Text style={styles.total}>Total Presentes : {formatarMilhar(totalPresentes)}</Text>
               </View>
               {visiveis.length === 0 ? <Text style={styles.mensagem}>Nenhuma turma encontrada.</Text> : null}
               {visiveis.length > 0 ? (
-                <ListaHorizontal larguraMinima={980} preencher={false}>
+                <ListaHorizontal larguraMinima={larguraMinima} preencher={false}>
                   {tabela}
                 </ListaHorizontal>
               ) : null}
@@ -399,7 +442,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
@@ -549,6 +592,19 @@ const styles = StyleSheet.create({
   textoEsquerda: {
     width: '100%',
     textAlign: 'left',
+  },
+  numero: {
+    fontVariant: ['tabular-nums'],
+  },
+  numeroMedida: {
+    opacity: 0,
+  },
+  numeroValor: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    left: 0,
+    alignItems: 'flex-end',
   },
   linha: {
     flexDirection: 'row',

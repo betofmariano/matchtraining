@@ -104,7 +104,7 @@ function Linha({
             style={({ hovered }) => [styles.acao, hovered && styles.acaoPerigo]}
             onPress={() => onExcluir(item)}
           >
-            <Feather name="trash-2" size={15} color={colors.danger} />
+            <Feather name="trash-2" size={22} color={colors.danger} />
           </Pressable>
         ) : null}
       </View>
@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -372,8 +372,9 @@ const styles = StyleSheet.create({
   },
   titulo: {
     color: colors.text,
-    fontSize: 14,
+    fontSize: 28,
     fontWeight: '800',
+    lineHeight: 34,
   },
   total: {
     fontFamily: fonts.sans,
@@ -493,25 +494,22 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   colCota: {
-    flexGrow: 0.6,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    paddingRight: 8,
+    width: 77,
+    flexGrow: 0,
+    flexShrink: 0,
+    paddingRight: 20,
   },
   colTelefone: {
-    flexGrow: 0.9,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    paddingRight: 8,
+    width: 137,
+    flexGrow: 0,
+    flexShrink: 0,
+    paddingRight: 20,
   },
   colNascimento: {
-    flexGrow: 0.7,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    paddingRight: 8,
+    width: 108,
+    flexGrow: 0,
+    flexShrink: 0,
+    paddingRight: 20,
   },
   colDoenca: {
     flexGrow: 0.8,
@@ -521,14 +519,14 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   colLixo: {
-    width: 44,
+    width: 48,
     flexShrink: 0,
     alignItems: 'center',
   },
   acao: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',

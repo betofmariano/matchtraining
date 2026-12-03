@@ -70,7 +70,7 @@ export function SiteHeader() {
             <View style={styles.menuLine} />
           </Pressable>
         </View>
-        <CabecalhoUsuario empurrar={false} />
+        <CabecalhoUsuario empurrar={false} mostrarVoltar={false} />
       </View>
 
       {aberto ? (
@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     paddingVertical: 4,
     flexDirection: 'row',
     alignItems: 'center',

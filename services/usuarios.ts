@@ -121,6 +121,13 @@ export function gestorDoEvento(vinculos: EventoGestor[], usersId: number): boole
   return Boolean(vinculos.find((item) => item.users_id === usersId)?.gestor);
 }
 
+/** Gestor do evento ou gestor de alguma modalidade. */
+export function gestorOuGestorEsporte(vinculos: EventoGestor[], usersId: number): boolean {
+  const vinculo = vinculos.find((item) => item.users_id === usersId);
+
+  return Boolean(vinculo && (vinculo.gestor || vinculo.gestorEsporte));
+}
+
 /** Gestor só de modalidades deste evento não entra na Gestão. */
 export function gestorApenasEsporte(vinculos: EventoGestor[], usersId: number): boolean {
   const vinculo = vinculos.find((item) => item.users_id === usersId);

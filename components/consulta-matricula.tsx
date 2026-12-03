@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { CabecalhoUsuario } from '@/components/cabecalho-usuario';
+import { DateField } from '@/components/date-field';
 import { colors, radius } from '@/constants/theme';
 import { getSafeMessage } from '@/services/api';
 import {
@@ -33,20 +34,26 @@ type ArquivoAtestado = {
 
 function hoje(): string {
   const data = new Date();
-  const dia = String(data.getDate()).padStart(2, '0');
   const mes = String(data.getMonth() + 1).padStart(2, '0');
-  const ano = String(data.getFullYear()).slice(-2);
-  return `${dia}/${mes}/${ano}`;
+  const dia = String(data.getDate()).padStart(2, '0');
+  return `${data.getFullYear()}-${mes}-${dia}`;
 }
 
 function dataParaTimestamp(valor: string): number | null {
-  if (!dataNascimentoValida(valor)) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+  if (!match) {
     return null;
   }
 
-  const [dia, mes, anoCurto] = valor.split('/').map(Number);
-  const ano = anoCurto >= 30 ? 1900 + anoCurto : 2000 + anoCurto;
-  return new Date(ano, mes - 1, dia).getTime();
+  const ano = Number(match[1]);
+  const mes = Number(match[2]);
+  const dia = Number(match[3]);
+  const data = new Date(ano, mes - 1, dia);
+  if (data.getFullYear() !== ano || data.getMonth() !== mes - 1 || data.getDate() !== dia) {
+    return null;
+  }
+
+  return data.getTime();
 }
 
 function modalidadesEmQueEsta(lista: InscricaoModalidade[]): string[] {
@@ -70,6 +77,7 @@ export function ConsultaMatricula({
   logoUrl,
   matriculaInicial,
   socioAtletaInicial = false,
+  ocultarEnvios = false,
   onHome,
   onFechar,
 }: {
@@ -77,6 +85,7 @@ export function ConsultaMatricula({
   logoUrl: string;
   matriculaInicial?: string;
   socioAtletaInicial?: boolean;
+  ocultarEnvios?: boolean;
   onHome: () => void;
   onFechar: () => void;
 }) {
@@ -385,6 +394,9 @@ export function ConsultaMatricula({
               <ScrollView contentContainerStyle={styles.modalContent}>
                 <Text style={styles.modalNome}>{inscrito?.matriculado}</Text>
                 {carregandoModalidades ? <ActivityIndicator color={colors.primary} /> : null}
+                {!carregandoModalidades && modalidades.length === 0 && !erro ? (
+                  <Text style={styles.vazio}>Nenhuma modalidade cadastrada.</Text>
+                ) : null}
                 {modalidades.map((item) => {
                   if (item.listaEspera && !item.excluir) {
                     return (
@@ -418,7 +430,7 @@ export function ConsultaMatricula({
                 })}
                 {aviso ? <Text style={styles.aviso}>{aviso}</Text> : null}
                 {erro ? <Text style={styles.erro}>{erro}</Text> : null}
-                {podeEnviar ? (
+                {podeEnviar && !ocultarEnvios ? (
                   <>
                     <Pressable
                       accessibilityRole="button"
@@ -511,19 +523,9 @@ export function ConsultaMatricula({
                   style={styles.justificativaInput}
                 />
                 <View style={styles.datas}>
-                  <TextInput
-                    value={dataInicial}
-                    onChangeText={(valor) => setDataInicial(maskDataNascimento(valor))}
-                    keyboardType="number-pad"
-                    style={styles.dataInput}
-                  />
+                  <DateField label="Data inicial" value={dataInicial} onChange={setDataInicial} largura={132} />
                   <Text style={styles.dataAte}>a</Text>
-                  <TextInput
-                    value={dataFinal}
-                    onChangeText={(valor) => setDataFinal(maskDataNascimento(valor))}
-                    keyboardType="number-pad"
-                    style={styles.dataInput}
-                  />
+                  <DateField label="Data final" value={dataFinal} onChange={setDataFinal} largura={132} />
                 </View>
                 {erro ? <Text style={styles.erro}>{erro}</Text> : null}
                 <View style={styles.modalAcoes}>
@@ -565,7 +567,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',

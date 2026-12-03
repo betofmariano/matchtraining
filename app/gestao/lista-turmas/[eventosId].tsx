@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -21,6 +22,38 @@ import { getSafeMessage } from '@/services/api';
 import { atualizarTurma, excluirTurma, fetchEsportes, fetchEvento, fetchTurmas } from '@/services/matricula-service';
 import type { Esporte, Evento, Turma } from '@/types/matricula';
 
+type CampoTurma = 'inscricaoLiberada' | 'listaEspera';
+
+type Alternancia = {
+  turma: Turma;
+  campo: CampoTurma;
+};
+
+function textoAlternancia(pedido: Alternancia) {
+  const nome = pedido.turma.turma;
+  const ligado = pedido.turma[pedido.campo];
+
+  if (pedido.campo === 'inscricaoLiberada') {
+    return ligado
+      ? `Desmarcar a inscrição liberada de ${nome}?`
+      : `Marcar a inscrição liberada de ${nome}?`;
+  }
+
+  return ligado ? `Desmarcar a lista de espera de ${nome}?` : `Marcar a lista de espera de ${nome}?`;
+}
+
+function rotuloTick(item: Turma, campo: CampoTurma) {
+  const ligado = item[campo];
+
+  if (campo === 'inscricaoLiberada') {
+    return ligado
+      ? `Desmarcar inscrição liberada de ${item.turma}`
+      : `Marcar inscrição liberada de ${item.turma}`;
+  }
+
+  return ligado ? `Desmarcar lista de espera de ${item.turma}` : `Marcar lista de espera de ${item.turma}`;
+}
+
 function Caixa({ marcado, onPress, label }: { marcado: boolean; onPress: () => void; label: string }) {
   return (
     <Pressable
@@ -38,17 +71,6 @@ function Caixa({ marcado, onPress, label }: { marcado: boolean; onPress: () => v
   );
 }
 
-function simNao(valor: boolean) {
-  return valor ? 'sim' : 'não';
-}
-
-function normalizar(valor: string) {
-  return valor
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-}
-
 export default function ListaTurmasScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ eventosId: string }>();
@@ -57,7 +79,7 @@ export default function ListaTurmasScreen() {
   const [evento, setEvento] = useState<Evento | null>(null);
   const [esportes, setEsportes] = useState<Esporte[]>([]);
   const [lista, setLista] = useState<Turma[]>([]);
-  const [busca, setBusca] = useState('');
+  const [modalidadeId, setModalidadeId] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -68,6 +90,7 @@ export default function ListaTurmasScreen() {
   const [editEspera, setEditEspera] = useState(false);
   const [editObservacao, setEditObservacao] = useState('');
   const [excluindo, setExcluindo] = useState<Turma | null>(null);
+  const [alternando, setAlternando] = useState<Alternancia | null>(null);
 
   useEffect(() => {
     if (ready && !user) {
@@ -105,18 +128,17 @@ export default function ListaTurmasScreen() {
     void carregar();
   }, [carregar]);
 
+  const modalidadeFiltrada = Boolean(modalidadeId);
+
   const visiveis = useMemo(() => {
-    const termo = normalizar(busca.trim());
-    const filtradas = termo
-      ? lista.filter((item) =>
-          normalizar(`${item.esporte} ${item.turma} ${item.observacao}`).includes(termo),
-        )
+    const filtradas = modalidadeId
+      ? lista.filter((item) => String(item.esportes_id) === modalidadeId)
       : lista;
 
     return [...filtradas].sort(
       (a, b) => a.esporte.localeCompare(b.esporte, 'pt-BR') || a.turma.localeCompare(b.turma, 'pt-BR'),
     );
-  }, [busca, lista]);
+  }, [lista, modalidadeId]);
 
   function abrirEdicao(item: Turma) {
     setEditando(item);
@@ -170,6 +192,53 @@ export default function ListaTurmasScreen() {
     }
   }
 
+  function pedirAlternancia(item: Turma, campo: CampoTurma) {
+    if (salvando) {
+      return;
+    }
+
+    setAlternando({ turma: item, campo });
+    setErro(null);
+  }
+
+  function cancelarAlternancia() {
+    if (salvando) {
+      return;
+    }
+
+    setAlternando(null);
+    setErro(null);
+  }
+
+  async function confirmarAlternancia() {
+    if (!alternando || salvando) {
+      return;
+    }
+
+    const { turma, campo } = alternando;
+    const proximo = !turma[campo];
+
+    setSalvando(true);
+    setErro(null);
+
+    try {
+      await atualizarTurma({
+        turma,
+        esportesId: turma.esportes_id,
+        nome: turma.turma,
+        inscricaoLiberada: campo === 'inscricaoLiberada' ? proximo : turma.inscricaoLiberada,
+        listaEspera: campo === 'listaEspera' ? proximo : turma.listaEspera,
+        observacao: turma.observacao,
+      });
+      setLista((atual) => atual.map((item) => (item.id === turma.id ? { ...item, [campo]: proximo } : item)));
+      setAlternando(null);
+    } catch (caught) {
+      setErro(getSafeMessage(caught));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   async function confirmarExclusao() {
     if (!excluindo || salvando) {
       return;
@@ -213,23 +282,26 @@ export default function ListaTurmasScreen() {
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.card}>
           <Text style={styles.titulo}>Lista de Turmas</Text>
-          <TextInput
-            value={busca}
-            onChangeText={setBusca}
-            placeholder="Procurar por categoria..."
-            placeholderTextColor={colors.placeholder}
-            style={styles.busca}
-          />
+          <View style={styles.filtros}>
+            <Dropdown
+              value={modalidadeId}
+              placeholder="selecionar Modalidade"
+              options={esportes.map((item) => ({ value: String(item.id), label: item.esporte }))}
+              onChange={setModalidadeId}
+            />
+          </View>
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
-          {erro && !editando && !excluindo ? <Text style={styles.erro}>{erro}</Text> : null}
+          {erro && !editando && !excluindo && !alternando ? <Text style={styles.erro}>{erro}</Text> : null}
 
           <ListaHorizontal larguraMinima={1100} preencher={false}>
             <View style={styles.tabela}>
               <View style={styles.cabeca}>
-                <Text style={[styles.cabecaTexto, styles.colEsporte]}>Esporte</Text>
+                {modalidadeFiltrada ? null : (
+                  <Text style={[styles.cabecaTexto, styles.colEsporte]}>Modalidade</Text>
+                )}
                 <Text style={[styles.cabecaTexto, styles.colTurma]}>Turma</Text>
-                <Text style={[styles.cabecaTexto, styles.colFlag]}>Liberado</Text>
-                <Text style={[styles.cabecaTexto, styles.colFlag]}>Espera</Text>
+                <Text style={[styles.cabecaTexto, styles.colFlag]}>Lib</Text>
+                <Text style={[styles.cabecaTexto, styles.colFlag]}>Esp</Text>
                 <Text style={[styles.cabecaTexto, styles.colObs]}>Observação</Text>
                 <Text style={[styles.cabecaTexto, styles.colAcoes]}>Ações</Text>
               </View>
@@ -238,10 +310,26 @@ export default function ListaTurmasScreen() {
               ) : null}
               {visiveis.map((item) => (
                 <View key={item.id} style={styles.linha}>
-                  <Text style={[styles.celula, styles.colEsporte, styles.modalidade]}>{item.esporte}</Text>
+                  {modalidadeFiltrada ? null : (
+                    <Text style={[styles.celula, styles.colEsporte, styles.modalidade]}>{item.esporte}</Text>
+                  )}
                   <Text style={[styles.celula, styles.colTurma]}>{item.turma}</Text>
-                  <Text style={[styles.celula, styles.colFlag]}>{simNao(item.inscricaoLiberada)}</Text>
-                  <Text style={[styles.celula, styles.colFlag]}>{simNao(item.listaEspera)}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={rotuloTick(item, 'inscricaoLiberada')}
+                    style={({ hovered }) => [styles.flagBotao, hovered && styles.flagHover]}
+                    onPress={() => pedirAlternancia(item, 'inscricaoLiberada')}
+                  >
+                    <Text style={styles.tick}>{item.inscricaoLiberada ? '✓' : ''}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={rotuloTick(item, 'listaEspera')}
+                    style={({ hovered }) => [styles.flagBotao, hovered && styles.flagHover]}
+                    onPress={() => pedirAlternancia(item, 'listaEspera')}
+                  >
+                    <Text style={styles.tick}>{item.listaEspera ? '✓' : ''}</Text>
+                  </Pressable>
                   <Text style={[styles.celula, styles.colObs]}>{item.observacao}</Text>
                   <View style={[styles.acoes, styles.colAcoes]}>
                     <Pressable
@@ -258,7 +346,7 @@ export default function ListaTurmasScreen() {
                       style={({ hovered }) => [styles.acao, hovered && styles.acaoHover]}
                       onPress={() => setExcluindo(item)}
                     >
-                      <Text style={styles.lixeira}>✕</Text>
+                      <Feather name="trash-2" size={22} color={colors.danger} />
                     </Pressable>
                   </View>
                 </View>
@@ -329,6 +417,38 @@ export default function ListaTurmasScreen() {
         </View>
       </Modal>
 
+      <Modal visible={alternando != null} transparent animationType="fade" onRequestClose={cancelarAlternancia}>
+        <View style={[styles.backdrop, styles.backdropCentro]}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitulo}>Confirmar alteração</Text>
+            <Text style={styles.aviso}>{alternando ? textoAlternancia(alternando) : ''}</Text>
+            {erro ? <Text style={styles.erro}>{erro}</Text> : null}
+            <View style={styles.modalAcoes}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={salvando}
+                style={({ hovered, pressed }) => [styles.outline, (hovered || pressed) && styles.outlineHover]}
+                onPress={cancelarAlternancia}
+              >
+                <Text style={styles.outlineTexto}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={salvando}
+                style={({ hovered, pressed }) => [
+                  styles.confirmar,
+                  (hovered || pressed) && styles.confirmarHover,
+                  salvando && styles.desabilitado,
+                ]}
+                onPress={() => void confirmarAlternancia()}
+              >
+                <Text style={styles.confirmarTexto}>{salvando ? 'Salvando...' : 'Confirmar'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={excluindo != null} transparent animationType="fade" onRequestClose={() => setExcluindo(null)}>
         <View style={styles.backdrop}>
           <View style={styles.modal}>
@@ -373,7 +493,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -395,32 +515,28 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
+    maxWidth: 1000,
+    alignSelf: 'center',
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.lg,
-    padding: 20,
+    paddingVertical: 20,
+    paddingHorizontal: 12,
     gap: 14,
   },
   titulo: {
     color: colors.text,
-    fontSize: 16,
+    fontSize: 22,
     fontWeight: '800',
+    lineHeight: 28,
     textAlign: 'center',
   },
-  busca: {
+  filtros: {
     alignSelf: 'center',
     width: '100%',
     maxWidth: 320,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: colors.text,
-    textAlign: 'center',
+    gap: 12,
   },
   tabelaScroll: {
     flexGrow: 1,
@@ -469,10 +585,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   colEsporte: {
-    flexGrow: 1.1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
+    width: 200,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   colTurma: {
     flexGrow: 1.4,
@@ -481,22 +596,42 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   colFlag: {
-    width: 78,
+    width: 36,
     flexShrink: 0,
+    textAlign: 'center',
+  },
+  flagBotao: {
+    width: 36,
+    alignSelf: 'stretch',
+    minHeight: 36,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+  },
+  flagHover: {
+    backgroundColor: colors.primarySoft,
+  },
+  tick: {
+    color: colors.primary,
+    fontSize: 22,
+    fontWeight: '800',
+    lineHeight: 24,
   },
   colObs: {
-    flexGrow: 1.6,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
+    width: 300,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   colAcoes: {
-    width: 76,
+    width: 88,
     flexShrink: 0,
+    textAlign: 'center',
   },
   acoes: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   acao: {
     width: 36,
@@ -510,13 +645,9 @@ const styles = StyleSheet.create({
   },
   lapis: {
     color: colors.primary,
-    fontSize: 20,
+    fontSize: 26,
     fontWeight: '700',
-  },
-  lixeira: {
-    color: colors.danger,
-    fontSize: 18,
-    fontWeight: '700',
+    lineHeight: 30,
   },
   vazio: {
     color: colors.textMuted,
@@ -530,6 +661,11 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: colors.overlay,
+  },
+  backdropCentro: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
   },
   backdropScroll: {
     flexGrow: 1,

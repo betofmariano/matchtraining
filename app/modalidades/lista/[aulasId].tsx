@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BarraProfessor } from '@/components/barra-professor';
 import { colors, fonts, radius } from '@/constants/theme';
@@ -36,6 +37,10 @@ export default function ListaPresencaScreen() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupadoId, setOcupadoId] = useState<number | null>(null);
+  const [marcandoTodos, setMarcandoTodos] = useState(false);
+  const [andamento, setAndamento] = useState<{ feito: number; total: number; nome: string; marcando: boolean } | null>(
+    null,
+  );
   const [gerandoPdf, setGerandoPdf] = useState(false);
 
   useEffect(() => {
@@ -120,15 +125,19 @@ export default function ListaPresencaScreen() {
   }, [aulasId, ready, router, user]);
 
   const quando = aula ? formatarDataAula(aula) : '';
+  const todosPresentes = linhas.length > 0 && linhas.every((item) => item.alunoPresente);
 
   async function alternar(item: ChamadaAluno) {
+    if (marcandoTodos) {
+      return;
+    }
     const proximo = !item.alunoPresente;
     setOcupadoId(item.id);
     setErro(null);
     setLinhas((atual) => atual.map((linha) => (linha.id === item.id ? { ...linha, alunoPresente: proximo } : linha)));
 
     try {
-      await marcarPresenca(item.id, proximo);
+      await marcarPresenca(item, proximo);
     } catch (caught) {
       setLinhas((atual) =>
         atual.map((linha) => (linha.id === item.id ? { ...linha, alunoPresente: item.alunoPresente } : linha)),
@@ -136,6 +145,54 @@ export default function ListaPresencaScreen() {
       setErro(getSafeMessage(caught));
     } finally {
       setOcupadoId(null);
+    }
+  }
+
+  async function alternarTodos() {
+    if (marcandoTodos || ocupadoId !== null || linhas.length === 0) {
+      return;
+    }
+
+    const presente = !todosPresentes;
+    const alvos = linhas.filter((item) => item.alunoPresente !== presente);
+
+    if (alvos.length === 0) {
+      return;
+    }
+
+    setMarcandoTodos(true);
+    setErro(null);
+    setAndamento({ feito: 0, total: alvos.length, nome: alvos[0].alunoNome, marcando: presente });
+
+    try {
+      const falhas: ChamadaAluno[] = [];
+      let motivo = '';
+      let feito = 0;
+
+      for (const item of alvos) {
+        setAndamento({ feito, total: alvos.length, nome: item.alunoNome, marcando: presente });
+
+        try {
+          await marcarPresenca(item, presente);
+          feito += 1;
+          setLinhas((atual) =>
+            atual.map((linha) => (linha.id === item.id ? { ...linha, alunoPresente: presente } : linha)),
+          );
+          setAndamento({ feito, total: alvos.length, nome: item.alunoNome, marcando: presente });
+        } catch (caught) {
+          falhas.push(item);
+          if (!motivo) {
+            motivo = getSafeMessage(caught);
+          }
+        }
+      }
+
+      if (falhas.length > 0) {
+        setErro(motivo || 'Não foi possível atualizar a presença de todos os alunos.');
+      }
+    } finally {
+      setMarcandoTodos(false);
+      setAndamento(null);
     }
   }
 
@@ -157,62 +214,54 @@ export default function ListaPresencaScreen() {
     }
   }
 
-  function voltar() {
-    if (!aula) {
-      router.back();
-      return;
-    }
-
-    router.push({
-      pathname: '/modalidades/[eventosId]/[esportesId]',
-      params: {
-        eventosId: String(aula.eventos_id),
-        esportesId: String(aula.esportes_id),
-        turmasId: String(aula.turmas_id),
-      },
-    });
-  }
-
   return (
     <View style={styles.screen}>
       <BarraProfessor logoUrl={evento?.logoUrl} eventosId={aula?.eventos_id || Number(params.eventosId) || 0} mostrarModalidades />
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.miolo}>
-          <View style={styles.topo}>
-            {!carregando && aula ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Gerar PDF"
-                disabled={gerandoPdf || linhas.length === 0}
-                style={({ pressed }) => [styles.pdf, pressed && styles.pdfPress, (gerandoPdf || linhas.length === 0) && styles.desabilitado]}
-                onPress={exportar}
-              >
-                {gerandoPdf ? (
-                  <ActivityIndicator color={colors.primary} />
-                ) : (
-                  <>
-                    <Ionicons name="document-text-outline" size={16} color={colors.primary} />
-                    <Text style={styles.pdfTexto}>PDF</Text>
-                  </>
-                )}
-              </Pressable>
-            ) : (
-              <View />
-            )}
-            <Pressable accessibilityRole="button" onPress={voltar}>
-              <Text style={styles.voltar}>Voltar</Text>
-            </Pressable>
-          </View>
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
           {erro ? <Text style={styles.erro}>{erro}</Text> : null}
           {!carregando && aula ? (
             <>
-              <View style={styles.selo}>
-                <Text style={styles.seloTexto}>Lista de Presença</Text>
+              <View style={styles.tituloLinha}>
+                <View style={styles.selo}>
+                  <Text style={styles.seloTexto}>Lista de Presença</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Gerar PDF"
+                  disabled={gerandoPdf || linhas.length === 0}
+                  style={({ pressed }) => [styles.pdf, pressed && styles.pdfPress, (gerandoPdf || linhas.length === 0) && styles.desabilitado]}
+                  onPress={exportar}
+                >
+                  {gerandoPdf ? (
+                    <ActivityIndicator color={colors.primary} />
+                  ) : (
+                    <>
+                      <Ionicons name="document-text-outline" size={16} color={colors.primary} />
+                      <Text style={styles.pdfTexto}>PDF</Text>
+                    </>
+                  )}
+                </Pressable>
               </View>
               <Text style={styles.modalidade}>{modalidade}</Text>
               <Text style={styles.turma}>{turma}</Text>
               <Text style={styles.quando}>{quando} hs</Text>
+              {linhas.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={todosPresentes ? 'Desmarcar todos' : 'Marcar todos'}
+                  disabled={marcandoTodos || ocupadoId !== null}
+                  style={({ pressed }) => [
+                    styles.todos,
+                    pressed && styles.todosPress,
+                    (marcandoTodos || ocupadoId !== null) && styles.desabilitado,
+                  ]}
+                  onPress={alternarTodos}
+                >
+                  <Text style={styles.todosTexto}>{todosPresentes ? 'Desmarcar Todos' : 'Marcar Todos'}</Text>
+                </Pressable>
+              ) : null}
               <View style={styles.tabela}>
                 <Text style={styles.quantidade}>Quantidade de alunos : {linhas.length}</Text>
                 {linhas.map((item) => (
@@ -221,13 +270,17 @@ export default function ListaPresencaScreen() {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: item.alunoPresente }}
                       accessibilityLabel={`${item.alunoPresente ? 'Desmarcar' : 'Marcar'} presença de ${item.alunoNome}`}
-                      disabled={ocupadoId === item.id}
+                      disabled={marcandoTodos || ocupadoId === item.id}
                       style={[styles.caixa, item.alunoPresente && styles.caixaMarcada]}
                       onPress={() => alternar(item)}
                     >
-                      {item.alunoPresente ? <Ionicons name="checkmark" size={16} color={colors.primary} /> : null}
+                      {item.alunoPresente ? (
+                        <MaterialCommunityIcons name="check-bold" size={34} color={colors.primary} />
+                      ) : null}
                     </Pressable>
-                    <Text style={styles.aluno}>{item.alunoNome}</Text>
+                    <View style={styles.alunoCaixa}>
+                      <Text style={styles.aluno}>{item.alunoNome}</Text>
+                    </View>
                   </View>
                 ))}
               </View>
@@ -235,6 +288,32 @@ export default function ListaPresencaScreen() {
           ) : null}
         </View>
       </ScrollView>
+      <Modal visible={marcandoTodos} transparent animationType="fade" onRequestClose={() => undefined}>
+        <View style={styles.modalFundo}>
+          <View style={styles.modalCartao} accessibilityViewIsModal>
+            <ActivityIndicator color={colors.primary} size="large" />
+            <Text style={styles.modalTitulo}>
+              {andamento?.marcando ? 'Marcando presença' : 'Desmarcando presença'}
+            </Text>
+            {andamento ? (
+              <>
+                <Text style={styles.modalNome}>{andamento.nome}</Text>
+                <Text style={styles.modalContagem}>
+                  {Math.min(andamento.feito + 1, andamento.total)} de {andamento.total}
+                </Text>
+                <View style={styles.trilha}>
+                  <View
+                    style={[
+                      styles.trilhaCheia,
+                      { width: `${Math.round((andamento.feito / andamento.total) * 100)}%` },
+                    ]}
+                  />
+                </View>
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -256,16 +335,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  voltar: {
-    color: colors.primary,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  topo: {
-    width: '100%',
+  tituloLinha: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 12,
+    marginTop: 8,
   },
   pdf: {
     flexDirection: 'row',
@@ -290,7 +365,6 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     paddingHorizontal: 16,
     paddingVertical: 6,
-    marginTop: 8,
   },
   seloTexto: {
     color: '#111111',
@@ -317,6 +391,27 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     textAlign: 'center',
   },
+  todos: {
+    minWidth: 180,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginTop: 4,
+  },
+  todosPress: {
+    backgroundColor: colors.primarySoft,
+  },
+  todosTexto: {
+    fontFamily: fonts.sans,
+    color: colors.primary,
+    fontSize: 16,
+    fontWeight: '800',
+  },
   tabela: {
     width: '100%',
     marginTop: 8,
@@ -341,8 +436,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   caixa: {
-    width: 22,
-    height: 22,
+    width: 36,
+    height: 36,
     borderWidth: 1,
     borderColor: '#94A3B8',
     borderRadius: 3,
@@ -353,11 +448,17 @@ const styles = StyleSheet.create({
   caixaMarcada: {
     borderColor: colors.primary,
   },
-  aluno: {
+  alunoCaixa: {
     flex: 1,
+    minWidth: 0,
+    height: 22,
+    overflow: 'hidden',
+  },
+  aluno: {
     fontFamily: fonts.sans,
     color: colors.text,
     fontSize: 16,
+    lineHeight: 22,
     fontWeight: '800',
   },
   erro: {
@@ -368,5 +469,53 @@ const styles = StyleSheet.create({
   },
   desabilitado: {
     opacity: 0.55,
+  },
+  modalFundo: {
+    flex: 1,
+    backgroundColor: colors.overlay,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  modalCartao: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    alignItems: 'center',
+    gap: 12,
+  },
+  modalTitulo: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  modalNome: {
+    fontFamily: fonts.sans,
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  modalContagem: {
+    color: colors.primary,
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  trilha: {
+    width: '100%',
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E8EEF8',
+    overflow: 'hidden',
+  },
+  trilhaCheia: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.primary,
   },
 });

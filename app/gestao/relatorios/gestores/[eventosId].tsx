@@ -69,7 +69,7 @@ function Linha({
           style={({ hovered }) => [styles.acao, hovered && styles.acaoPerigo]}
           onPress={() => onExcluir(item)}
         >
-          <Feather name="trash-2" size={15} color={colors.danger} />
+          <Feather name="trash-2" size={22} color={colors.danger} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -77,7 +77,7 @@ function Linha({
           style={({ hovered }) => [styles.acao, hovered && styles.acaoHover]}
           onPress={() => onEditar(item)}
         >
-          <Feather name="edit-2" size={15} color={colors.primary} />
+          <Feather name="edit-2" size={22} color={colors.primary} />
         </Pressable>
       </View>
       <Text style={[styles.celula, desktop ? styles.dNome : styles.colNome]}>{item.nome}</Text>
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -451,8 +451,9 @@ const styles = StyleSheet.create({
   titulo: {
     fontFamily: fonts.sans,
     color: colors.text,
-    fontSize: 14,
+    fontSize: 28,
     fontWeight: '800',
+    lineHeight: 34,
   },
   total: {
     fontFamily: fonts.sans,
@@ -530,7 +531,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   dAcoes: {
-    width: 76,
+    width: 96,
     flexShrink: 0,
   },
   dNome: {
@@ -564,7 +565,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   colAcoes: {
-    width: 84,
+    width: 96,
   },
   colNome: {
     width: 300,
@@ -592,9 +593,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   acao: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',

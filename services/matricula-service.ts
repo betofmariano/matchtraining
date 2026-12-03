@@ -465,6 +465,57 @@ export async function criarHorario(input: {
   return horario;
 }
 
+export async function atualizarHorario(input: {
+  horario: Horario;
+  segunda: boolean;
+  terca: boolean;
+  quarta: boolean;
+  quinta: boolean;
+  sexta: boolean;
+  sabado: boolean;
+  domingo: boolean;
+}): Promise<Horario> {
+  const payload = await apiRequest<unknown>(API_ENDPOINTS.horarioById(input.horario.id), {
+    method: 'PATCH',
+    body: {
+      eventos_id: input.horario.eventos_id,
+      esportes_id: input.horario.esportes_id,
+      turmas_id: input.horario.turmas_id,
+      hora: input.horario.hora,
+      minutos: input.horario.minutos,
+      segunda: input.segunda,
+      terca: input.terca,
+      quarta: input.quarta,
+      quinta: input.quinta,
+      sexta: input.sexta,
+      sabado: input.sabado,
+      domingo: input.domingo,
+      created_at: input.horario.created_at,
+    },
+  });
+  const horario = mapHorario(payload);
+
+  if (horario) {
+    return {
+      ...input.horario,
+      ...horario,
+      esporte: horario.esporte || input.horario.esporte,
+      turma: horario.turma || input.horario.turma,
+    };
+  }
+
+  return {
+    ...input.horario,
+    segunda: input.segunda,
+    terca: input.terca,
+    quarta: input.quarta,
+    quinta: input.quinta,
+    sexta: input.sexta,
+    sabado: input.sabado,
+    domingo: input.domingo,
+  };
+}
+
 export async function excluirHorario(horarioId: number): Promise<void> {
   await apiRequest(API_ENDPOINTS.horarioById(horarioId), { method: 'DELETE' });
 }
@@ -1047,6 +1098,7 @@ function mapJustificativaAprovada(raw: unknown): JustificativaAprovada | null {
     eventos_id: eventosId,
     nome: text(aluno?.nome).trim(),
     turma: text(turma?.turma).trim(),
+    turmas_id: numberId(item.turmas_id),
     motivo: text(item.observacao).trim(),
     inicio: instante(item.inicio),
     final: instante(item.final),
@@ -1787,11 +1839,26 @@ export async function excluirListaPresenca(aulasId: number): Promise<void> {
   });
 }
 
-export async function marcarPresenca(chamadaId: number, alunoPresente: boolean): Promise<void> {
-  await apiRequest(API_ENDPOINTS.chamadaById(chamadaId), {
+/** O PATCH grava só o que recebe: sem o nome, apaga o aluno; sem o restante, acusa registro duplicado. */
+export async function marcarPresenca(item: ChamadaAluno, alunoPresente: boolean): Promise<void> {
+  await apiRequest(API_ENDPOINTS.chamadaById(item.id), {
     method: 'PATCH',
     token: exigirSessao(),
-    body: { alunoPresente },
+    body: {
+      aulas_id: item.aulas_id,
+      esportes_id: item.esportes_id,
+      turmas_id: item.turmas_id,
+      horarioAula: item.horarioAula,
+      alunos_id: item.alunos_id,
+      alunoNome: item.alunoNome,
+      alunoPresente,
+      faltaJustificada: item.faltaJustificada,
+      data: item.data,
+      hora: item.hora,
+      minutos: item.minutos,
+      eventos_id: item.eventos_id,
+      excluir: item.excluir,
+    },
   });
 }
 

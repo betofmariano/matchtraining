@@ -200,6 +200,7 @@ export type JustificativaAprovada = {
   eventos_id: number;
   nome: string;
   turma: string;
+  turmas_id: number;
   motivo: string;
   inicio: number | null;
   final: number | null;

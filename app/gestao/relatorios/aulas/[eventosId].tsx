@@ -8,6 +8,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { CabecalhoUsuario } from '@/components/cabecalho-usuario';
@@ -15,6 +16,7 @@ import { ListaHorizontal } from '@/components/lista-horizontal';
 
 import { DateField } from '@/components/date-field';
 import { Dropdown } from '@/components/dropdown';
+import { IconeRelatorio } from '@/components/icone-relatorio';
 import { EditarTurmaModal, ExcluirRegistroModal } from '@/components/relatorio-modais';
 import { colors, fonts, radius } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
@@ -30,14 +32,42 @@ import {
 import type { Aula, Esporte, Evento, Turma } from '@/types/matricula';
 import { diaDaAula, formatarDataAula, hojeIso } from '@/utils/relatorio-data';
 
-function Cabeca({ desktop }: { desktop: boolean }) {
+const LARGURA_MINIMA = 1200;
+const FLEX_MODALIDADE = 1.4;
+const FLEX_TURMA = 2.2;
+const FLEX_DATA = 0.8;
+const FLEX_MEDIDA = 0.45;
+const FLEX_FLAG = 0.35;
+const FLEX_ID = 0.4;
+const FLEX_TOTAL = FLEX_MODALIDADE + FLEX_TURMA + FLEX_DATA + FLEX_MEDIDA * 3 + FLEX_FLAG * 2 + FLEX_ID;
+const LARGURA_FIXA = 16 + 96;
+
+function larguraColunasOcultas(larguraTabela: number, ocultarModalidade: boolean, ocultarTurma: boolean) {
+  const flexOculto = (ocultarModalidade ? FLEX_MODALIDADE : 0) + (ocultarTurma ? FLEX_TURMA : 0);
+  const flexEspaco = Math.max(0, larguraTabela - LARGURA_FIXA);
+  return Math.round((flexEspaco * flexOculto) / FLEX_TOTAL);
+}
+
+function Cabeca({
+  desktop,
+  ocultarModalidade,
+  ocultarTurma,
+}: {
+  desktop: boolean;
+  ocultarModalidade: boolean;
+  ocultarTurma: boolean;
+}) {
   const medida = desktop ? styles.dMedida : styles.colMedida;
   const flag = desktop ? styles.dFlag : styles.colFlag;
 
   return (
     <View style={styles.cabeca}>
-      <Text style={[styles.cabecaTexto, desktop ? styles.dEsporte : styles.colEsporte]}>Modalidade</Text>
-      <Text style={[styles.cabecaTexto, desktop ? styles.dTurma : styles.colTurma]}>Turma</Text>
+      {ocultarModalidade ? null : (
+        <Text style={[styles.cabecaTexto, desktop ? styles.dEsporte : styles.colEsporte]}>Modalidade</Text>
+      )}
+      {ocultarTurma ? null : (
+        <Text style={[styles.cabecaTexto, desktop ? styles.dTurma : styles.colTurma]}>Turma</Text>
+      )}
       <Text style={[styles.cabecaTexto, desktop ? styles.dData : styles.colData]}>Data</Text>
       <Text style={[styles.cabecaTexto, medida]}>Alunos</Text>
       <Text style={[styles.cabecaTexto, medida]}>Pres</Text>
@@ -53,22 +83,30 @@ function Cabeca({ desktop }: { desktop: boolean }) {
 function Linha({
   item,
   desktop,
+  ocultarModalidade,
+  ocultarTurma,
   onEditar,
   onExcluir,
 }: {
   item: Aula;
   desktop: boolean;
+  ocultarModalidade: boolean;
+  ocultarTurma: boolean;
   onEditar: (item: Aula) => void;
   onExcluir: (item: Aula) => void;
 }) {
   return (
     <View style={styles.linha}>
-      <Text style={[styles.celula, desktop ? styles.dEsporte : styles.colEsporte]} numberOfLines={1}>
-        {item.esporte}
-      </Text>
-      <Text style={[styles.celula, desktop ? styles.dTurma : styles.colTurma]} numberOfLines={2}>
-        {item.turma}
-      </Text>
+      {ocultarModalidade ? null : (
+        <Text style={[styles.celula, desktop ? styles.dEsporte : styles.colEsporte]} numberOfLines={1}>
+          {item.esporte}
+        </Text>
+      )}
+      {ocultarTurma ? null : (
+        <Text style={[styles.celula, desktop ? styles.dTurma : styles.colTurma]} numberOfLines={2}>
+          {item.turma}
+        </Text>
+      )}
       <Text style={[styles.celula, desktop ? styles.dData : styles.colData]} numberOfLines={1}>
         {formatarDataAula(item)}
       </Text>
@@ -103,7 +141,7 @@ function Linha({
           style={({ hovered }) => [styles.acao, hovered && styles.acaoPerigo]}
           onPress={() => onExcluir(item)}
         >
-          <Feather name="trash-2" size={15} color={colors.danger} />
+          <Feather name="trash-2" size={22} color={colors.danger} />
         </Pressable>
       </View>
     </View>
@@ -115,6 +153,7 @@ export default function ListaAulasScreen() {
   const params = useLocalSearchParams<{ eventosId: string }>();
   const eventosId = Number(Array.isArray(params.eventosId) ? params.eventosId[0] : params.eventosId);
   const { user, ready } = useAuth();
+  const { width } = useWindowDimensions();
   const [evento, setEvento] = useState<Evento | null>(null);
   const [lista, setLista] = useState<Aula[]>([]);
   const [esportes, setEsportes] = useState<Esporte[]>([]);
@@ -280,6 +319,15 @@ export default function ListaAulasScreen() {
       }
     : null;
 
+  const ocultarModalidade = Boolean(esporteId);
+  const ocultarTurma = Boolean(turmaId);
+  const rolando = width < LARGURA_MINIMA;
+  const larguraTabela = rolando ? LARGURA_MINIMA : Math.max(280, width - 72);
+  const colunasOcultas =
+    ocultarModalidade || ocultarTurma ? larguraColunasOcultas(larguraTabela, ocultarModalidade, ocultarTurma) : 0;
+  const larguraMinima = colunasOcultas > 0 ? Math.max(280, larguraTabela - colunasOcultas) : LARGURA_MINIMA;
+  const maxWidthCard = colunasOcultas > 0 && !rolando ? Math.max(320, width - 32 - colunasOcultas) : undefined;
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -302,8 +350,11 @@ export default function ListaAulasScreen() {
       </View>
 
       <View style={styles.page}>
-        <View style={styles.card}>
-          <Text style={styles.titulo}>Programação de aulas</Text>
+        <View style={[styles.card, maxWidthCard != null && { maxWidth: maxWidthCard }]}>
+          <View style={styles.tituloLinha}>
+            <IconeRelatorio cor={colors.primary} />
+            <Text style={styles.titulo}>Programação de aulas</Text>
+          </View>
 
           <View style={styles.filtros}>
             <View style={styles.filtro}>
@@ -322,11 +373,10 @@ export default function ListaAulasScreen() {
                 onChange={setTurmaId}
               />
             </View>
-          </View>
-
-          <View style={styles.dataLinha}>
-            <Text style={styles.dataLabel}>A partir de</Text>
-            <DateField label="A partir de" value={apartir} onChange={setApartir} />
+            <View style={styles.dataLinha}>
+              <Text style={styles.dataLabel}>A partir de</Text>
+              <DateField label="A partir de" value={apartir} onChange={setApartir} />
+            </View>
           </View>
 
           <View style={styles.totais}>
@@ -338,15 +388,24 @@ export default function ListaAulasScreen() {
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
           {erro && !editando && !excluindo ? <Text style={styles.erro}>{erro}</Text> : null}
 
-          <ListaHorizontal>
+          <ListaHorizontal larguraMinima={larguraMinima}>
             <View style={[styles.tabela, styles.tabelaCheia]}>
               <FlatList
                 data={carregando ? [] : visiveis}
                 keyExtractor={(item) => String(item.id)}
-                ListHeaderComponent={<Cabeca desktop />}
+                ListHeaderComponent={
+                  <Cabeca desktop ocultarModalidade={ocultarModalidade} ocultarTurma={ocultarTurma} />
+                }
                 stickyHeaderIndices={[0]}
                 renderItem={({ item }) => (
-                  <Linha item={item} desktop onEditar={setEditando} onExcluir={setExcluindo} />
+                  <Linha
+                    item={item}
+                    desktop
+                    ocultarModalidade={ocultarModalidade}
+                    ocultarTurma={ocultarTurma}
+                    onEditar={setEditando}
+                    onExcluir={setExcluindo}
+                  />
                 )}
                 style={styles.lista}
                 initialNumToRender={24}
@@ -396,7 +455,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -427,11 +486,17 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 14,
   },
+  tituloLinha: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
   titulo: {
     color: colors.text,
-    fontSize: 14,
+    fontSize: 28,
     fontWeight: '800',
-    textAlign: 'center',
+    lineHeight: 34,
   },
   total: {
     fontFamily: fonts.sans,
@@ -446,13 +511,17 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   filtros: {
+    width: '100%',
     flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
     gap: 12,
     flexWrap: 'wrap',
   },
   filtro: {
-    flexGrow: 1,
-    flexBasis: 280,
+    width: 400,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   dataLinha: {
     flexDirection: 'row',
@@ -486,14 +555,14 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   dEsporte: {
-    flexGrow: 1.4,
+    flexGrow: FLEX_MODALIDADE,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     paddingRight: 8,
   },
   dTurma: {
-    flexGrow: 2.2,
+    flexGrow: FLEX_TURMA,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
@@ -501,36 +570,37 @@ const styles = StyleSheet.create({
     textAlign: 'left',
   },
   dData: {
-    flexGrow: 0.8,
+    flexGrow: FLEX_DATA,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     textAlign: 'center',
   },
   dMedida: {
-    flexGrow: 0.45,
+    flexGrow: FLEX_MEDIDA,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     textAlign: 'center',
   },
   dFlag: {
-    flexGrow: 0.35,
+    flexGrow: FLEX_FLAG,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     textAlign: 'center',
   },
   dId: {
-    flexGrow: 0.4,
+    flexGrow: FLEX_ID,
     flexShrink: 1,
     flexBasis: 0,
     minWidth: 0,
     textAlign: 'center',
   },
   dAcoes: {
-    width: 72,
+    width: 96,
     flexShrink: 0,
+    textAlign: 'center',
   },
   cabeca: {
     width: '100%',
@@ -597,7 +667,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   colAcoes: {
-    width: 88,
+    width: 96,
+    textAlign: 'center',
   },
   acoes: {
     flexDirection: 'row',
@@ -606,9 +677,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   acao: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
@@ -624,7 +695,7 @@ const styles = StyleSheet.create({
     borderColor: colors.danger,
   },
   acaoTexto: {
-    fontSize: 16,
+    fontSize: 22,
     fontWeight: '700',
   },
   acaoEditar: {

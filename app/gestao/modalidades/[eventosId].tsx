@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -12,7 +13,6 @@ import {
   View,
 } from 'react-native';
 import { CabecalhoUsuario } from '@/components/cabecalho-usuario';
-import { ListaHorizontal } from '@/components/lista-horizontal';
 
 import { colors, radius } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
@@ -54,12 +54,10 @@ export default function ModalidadesScreen() {
   const [erro, setErro] = useState<string | null>(null);
   const [nome, setNome] = useState('');
   const [liberada, setLiberada] = useState(false);
-  const [unica, setUnica] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [editando, setEditando] = useState<Esporte | null>(null);
   const [editNome, setEditNome] = useState('');
   const [editLiberada, setEditLiberada] = useState(false);
-  const [editUnica, setEditUnica] = useState(false);
   const [excluindo, setExcluindo] = useState<Esporte | null>(null);
 
   useEffect(() => {
@@ -100,7 +98,6 @@ export default function ModalidadesScreen() {
     setEditando(item);
     setEditNome(item.esporte);
     setEditLiberada(item.inscricaoLiberada);
-    setEditUnica(item.inscricaoUnica);
     setErro(null);
   }
 
@@ -118,11 +115,10 @@ export default function ModalidadesScreen() {
         eventosId,
         esporte: texto,
         inscricaoLiberada: liberada,
-        inscricaoUnica: unica,
+        inscricaoUnica: true,
       });
       setNome('');
       setLiberada(false);
-      setUnica(false);
       await carregar();
     } catch (caught) {
       setErro(getSafeMessage(caught));
@@ -144,7 +140,7 @@ export default function ModalidadesScreen() {
         esporte: editando,
         nome: editNome,
         inscricaoLiberada: editLiberada,
-        inscricaoUnica: editUnica,
+        inscricaoUnica: true,
       });
       setEditando(null);
       await carregar();
@@ -199,39 +195,39 @@ export default function ModalidadesScreen() {
 
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.card}>
-          <Text style={styles.titulo}>Modalidades do evento</Text>
-          <Text style={styles.label}>Esporte / Modalidade</Text>
+          <Text style={styles.titulo}>Modalidades</Text>
           <TextInput
             value={nome}
             onChangeText={setNome}
-            placeholder="Esporte"
+            placeholder="adicionar Modalidade"
             placeholderTextColor={colors.placeholder}
             style={styles.input}
           />
           <View style={styles.checks}>
             <Caixa marcado={liberada} onPress={() => setLiberada((valor) => !valor)} label="Inscrição Liberada" />
-            <Caixa marcado={unica} onPress={() => setUnica((valor) => !valor)} label="Inscrição Única" />
           </View>
           <Pressable
             accessibilityRole="button"
-            disabled={!nome.trim() || salvando}
+            disabled={nome.length === 0 || salvando}
             style={({ hovered, pressed }) => [
               styles.confirmar,
-              (hovered || pressed) && nome.trim() && styles.confirmarHover,
-              (!nome.trim() || salvando) && styles.desabilitado,
+              (hovered || pressed) && nome.length > 0 && styles.confirmarHover,
+              (nome.length === 0 || salvando) && styles.desabilitado,
             ]}
             onPress={() => void confirmar()}
           >
-            <Text style={styles.confirmarTexto}>{salvando && !editando ? 'Salvando...' : 'Confirmar'}</Text>
+            <Text style={styles.confirmarTexto}>
+              {salvando && !editando ? 'Salvando...' : 'Adicionar Modalidade'}
+            </Text>
           </Pressable>
 
           {carregando ? <ActivityIndicator color={colors.primary} /> : null}
           {erro ? <Text style={styles.erro}>{erro}</Text> : null}
 
-          <ListaHorizontal larguraMinima={720} preencher={false}>
           <View style={styles.tabela}>
             <View style={styles.cabeca}>
-              <Text style={[styles.cabecaTexto, styles.colunaNome]}>Esporte</Text>
+              <View style={styles.liberada} />
+              <Text style={[styles.cabecaTexto, styles.colunaNome]}>Modalidade</Text>
               <Text style={styles.cabecaTexto}>Ações</Text>
             </View>
             <ScrollView style={styles.linhas} nestedScrollEnabled>
@@ -240,6 +236,13 @@ export default function ModalidadesScreen() {
               ) : null}
               {lista.map((item) => (
                 <View key={item.id} style={styles.linha}>
+                  <View style={styles.liberada}>
+                    {item.inscricaoLiberada ? (
+                      <Text accessibilityLabel="Inscrição liberada" style={styles.tick}>
+                        ✓
+                      </Text>
+                    ) : null}
+                  </View>
                   <Text style={styles.nome}>{item.esporte}</Text>
                   <View style={styles.acoes}>
                     <Pressable
@@ -256,14 +259,13 @@ export default function ModalidadesScreen() {
                       style={({ hovered }) => [styles.acao, hovered && styles.acaoHover]}
                       onPress={() => setExcluindo(item)}
                     >
-                      <Text style={styles.lixeira}>✕</Text>
+                      <Feather name="trash-2" size={22} color={colors.danger} />
                     </Pressable>
                   </View>
                 </View>
               ))}
             </ScrollView>
           </View>
-          </ListaHorizontal>
         </View>
       </ScrollView>
 
@@ -281,7 +283,6 @@ export default function ModalidadesScreen() {
             />
             <View style={styles.checks}>
               <Caixa marcado={editLiberada} onPress={() => setEditLiberada((valor) => !valor)} label="Inscrição Liberada" />
-              <Caixa marcado={editUnica} onPress={() => setEditUnica((valor) => !valor)} label="Inscrição Única" />
             </View>
             <View style={styles.modalAcoes}>
               <Pressable
@@ -348,7 +349,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -370,7 +371,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 720,
+    maxWidth: 600,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -380,7 +381,7 @@ const styles = StyleSheet.create({
   },
   titulo: {
     color: colors.text,
-    fontSize: 16,
+    fontSize: 22,
     fontWeight: '800',
     textAlign: 'center',
   },
@@ -470,16 +471,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   cabecaTexto: {
     color: colors.text,
     fontSize: 15,
     fontWeight: '800',
+    textAlign: 'left',
   },
   colunaNome: {
     flex: 1,
+    textAlign: 'left',
   },
   linhas: {
     maxHeight: 360,
@@ -487,17 +491,29 @@ const styles = StyleSheet.create({
   linha: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
     backgroundColor: colors.surface,
+  },
+  liberada: {
+    width: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tick: {
+    color: colors.primary,
+    fontSize: 18,
+    fontWeight: '800',
+    lineHeight: 20,
   },
   nome: {
     flex: 1,
     color: colors.text,
     fontSize: 16,
+    textAlign: 'left',
   },
   acoes: {
     flexDirection: 'row',
@@ -516,13 +532,9 @@ const styles = StyleSheet.create({
   },
   lapis: {
     color: colors.primary,
-    fontSize: 20,
+    fontSize: 26,
     fontWeight: '700',
-  },
-  lixeira: {
-    color: colors.danger,
-    fontSize: 18,
-    fontWeight: '700',
+    lineHeight: 30,
   },
   vazio: {
     color: colors.textMuted,

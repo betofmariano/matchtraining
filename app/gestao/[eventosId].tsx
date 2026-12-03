@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 2,
     borderBottomColor: '#E89520',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -368,22 +368,22 @@ const styles = StyleSheet.create({
   colunas: {
     width: '100%',
     maxWidth: 420,
-    gap: 12,
+    gap: 20,
   },
   colunasDesktop: {
     width: '100%',
     maxWidth: 1320,
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 16,
+    gap: 22,
   },
   coluna: {
     width: '100%',
-    gap: 12,
+    gap: 20,
   },
   colunaDesktop: {
     flex: 1,
-    gap: 12,
+    gap: 20,
   },
   botao: {
     minHeight: 52,
@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   botaoTexto: {
     flex: 1,
     color: colors.surface,
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: '700',
   },
   erro: {
